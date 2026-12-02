@@ -51,6 +51,10 @@ for tool in xcodegen ffmpeg cwebp xcrun; do command -v $tool >/dev/null || { ech
 
 # --- the simulator -----------------------------------------------------------------------
 UDID="$(xcrun simctl list devices available | grep -F "    $DEVICE_NAME (" | head -1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/' || true)"
+if [[ -z "$UDID" && "$DEVICE_NAME" != "Claude iPhone 17" ]]; then
+  # Only the default simulator is created here: another name made as a plain iPhone 17 would be mislabelled.
+  echo "no available simulator named $DEVICE_NAME" >&2; exit 1
+fi
 if [[ -z "$UDID" ]]; then
   RUNTIME="$(xcrun simctl list runtimes available | grep -E '^iOS' | tail -1 | sed -E 's/.* - //')"
   UDID="$(xcrun simctl create "$DEVICE_NAME" com.apple.CoreSimulator.SimDeviceType.iPhone-17 "$RUNTIME")"
