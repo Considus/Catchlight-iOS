@@ -1,14 +1,20 @@
 # Site clips
 
 Records the four phone clips on catchlight.app from the real app, so they stay identical to it:
-**Shaping a Take** (a note becomes a task and a line is typed), **Setting a reminder**, **Sequence** and **Reordering a list** (the Shot List), in the Cobalt Scene, in Daylight and
+**Shaping a Take** (a note becomes a task and a line is typed), **Setting a reminder**, **Sequence** and **Reordering a list** (the Shot List), in any of the five Scenes, in Daylight and
 Night. Nothing is redrawn.
 
 ```bash
 scripts/site-clips/record.sh --draft          # the four clips in both looks, labelled DRAFT
 scripts/site-clips/record.sh                  # the finals: four clips, Daylight and Night (Setting a reminder three times each)
 scripts/site-clips/record.sh --clip sequence --appearance night   # one clip
+scripts/site-clips/record.sh --appearance night --scene jade --device "iPhone 17 Pro Max"   # one Scene, on another simulator
 ```
+
+`--scene` defaults to Cobalt, which keeps the plain `<clip>-<look>.*` names. Any other Scene adds
+it before the extension: `<clip>-<look>.jade.mp4`. The flow passes it as the launch argument
+`-catchlight.scene`, because a `--uitesting` launch clears the saved Scene and a launch argument
+sits above the saved value. Give each Scene its own `--out` folder, as `RECORDED.txt` names one Scene.
 
 Files go to `~/Library/Caches/considus/handover/<date>_site-clips[-draft]/`: per clip and look an
 MP4 (H.264, 600x1304, 30 fps, at most 200 KB), a WebP still of the final held frame without the
