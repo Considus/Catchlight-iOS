@@ -1,10 +1,14 @@
 #!/bin/zsh
-# Records the three catchlight.app phone clips from the real app, in the Cobalt Scene, Daylight
-# and Night: six MP4s, six WebP stills and a contact sheet per clip, with the app commit noted.
+# Records the four catchlight.app phone clips from the real app, in one Scene (Cobalt unless
+# --scene), Daylight and Night: MP4s, WebP stills and a contact sheet per clip, with the app
+# commit noted.
 #
-#   scripts/site-clips/record.sh [--draft] [--clip shaping-a-take|setting-a-reminder|sequence]
-#                                [--appearance daylight|night] [--out DIR] [--runs N]
+#   scripts/site-clips/record.sh [--draft] [--clip shaping-a-take|setting-a-reminder|sequence|reordering-a-list]
+#                                [--appearance daylight|night] [--scene cobalt|graphite|onyx|jade|tanzanite]
+#                                [--device NAME] [--out DIR] [--runs N]
 #   --runs N records each clip N times (files end -run1, -run2, ...) when a clip varies run to run.
+#   --scene names the files <clip>-<look>.<scene>.*; Cobalt keeps the plain <clip>-<look>.* names.
+#   --device picks the simulator by name (default "Claude iPhone 17", or $CLIP_DEVICE).
 #
 # Needs xcodegen, ffmpeg (libx264) and cwebp. Uses the simulator "Claude iPhone 17" (created if
 # missing, never deleted, shut down at the end). Debug build only: the demo Takes and the flows
@@ -14,18 +18,26 @@ set -euo pipefail
 ROOT="${0:A:h:h:h}"
 WORK="$HOME/CatchlightBuild/site-clips-work"
 DEVICE_NAME="${CLIP_DEVICE:-Claude iPhone 17}"
-DRAFT=0; ONLY_CLIP=""; ONLY_APPEARANCE=""; OUT=""; RUNS=1
+DRAFT=0; ONLY_CLIP=""; ONLY_APPEARANCE=""; OUT=""; RUNS=1; SCENE=cobalt
 while (( $# )); do
   case "$1" in
     --draft) DRAFT=1 ;;
     --clip) ONLY_CLIP="$2"; shift ;;
     --appearance) ONLY_APPEARANCE="$2"; shift ;;
+    --scene) SCENE="$2"; shift ;;
+    --device) DEVICE_NAME="$2"; shift ;;
     --out) OUT="$2"; shift ;;
     --runs) RUNS="$2"; shift ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
   shift
 done
+case "$SCENE" in
+  cobalt|graphite|onyx|jade|tanzanite) ;;
+  *) echo "unknown scene: $SCENE (one of: cobalt graphite onyx jade tanzanite)" >&2; exit 2 ;;
+esac
+# Cobalt keeps the names the site already uses; another Scene adds .<scene> before the extension.
+SCENE_SUFFIX=""; [[ "$SCENE" != cobalt ]] && SCENE_SUFFIX=".$SCENE"
 if [[ -z "$OUT" ]]; then
   OUT="$HOME/Library/Caches/considus/handover/$(date +%F)_site-clips"
   [[ $DRAFT == 1 ]] && OUT="$OUT-draft"
@@ -82,12 +94,12 @@ for clip in $CLIPS; do
   clip_runs=$RUNS; [[ $DRAFT == 0 && $RUNS == 1 && "$clip" == setting-a-reminder ]] && clip_runs=3
   for look in $APPEARANCES; do
    for run_n in {1..$clip_runs}; do
-    run="$WORK/$clip-$look"; rm -rf "$run"; mkdir -p "$run"
+    run="$WORK/$clip-$look-$SCENE"; rm -rf "$run"; mkdir -p "$run"
     suffix=""; [[ $clip_runs -gt 1 ]] && suffix="-run$run_n"
-    echo "== $clip / $look"
+    echo "== $clip / $look / $SCENE"
     xcrun simctl terminate "$UDID" com.considus.catchlight 2>/dev/null || true
     (
-      export TEST_RUNNER_CLIP_OUT_DIR="$run" TEST_RUNNER_CLIP_APPEARANCE="$look"
+      export TEST_RUNNER_CLIP_OUT_DIR="$run" TEST_RUNNER_CLIP_APPEARANCE="$look" TEST_RUNNER_CLIP_SCENE="$SCENE"
       xcodebuild test-without-building -xctestrun "$XCTESTRUN" \
         -destination "platform=iOS Simulator,id=$UDID" \
         -only-testing:"CatchlightSiteClips/SiteClipFlows/${TESTS[$clip]}" >"$run/test.log" 2>&1
@@ -107,7 +119,7 @@ for clip in $CLIPS; do
     # Quality is never lowered past crf 34 to fit: a clip over its ceiling is kept and flagged.
     extra=(--max-crf 34 --ceiling "${CEILING[$clip]}")
     [[ "$clip" == shaping-a-take ]] && extra+=(--focus-tap 1)   # the editor's Iris is its second tap
-    "$ROOT/scripts/site-clips/encode.py" "$run/raw.mov" "$run/$clip.taps.json" "$OUT" "$stem$suffix" "$look" $extra | tee -a "$RESULTS"
+    "$ROOT/scripts/site-clips/encode.py" "$run/raw.mov" "$run/$clip.taps.json" "$OUT" "$stem$suffix$SCENE_SUFFIX" "$look" $extra | tee -a "$RESULTS"
    done
   done
 done
@@ -116,7 +128,7 @@ done
 {
   echo "Catchlight-iOS commit: $(git rev-parse HEAD)$([[ -n "$(git status --porcelain -- Catchlight Tests project.yml)" ]] && echo ' (+ uncommitted changes)')"
   echo "Recorded: $(date '+%F %T')  Device: $DEVICE_NAME, $(xcrun simctl list devices | grep -F "$UDID" | head -1 | sed 's/ (.*//' | xargs), iOS $(xcrun simctl list runtimes | grep -E '^iOS' | tail -1 | sed -E 's/iOS ([0-9.]+).*/\1/')"
-  echo "Scene: Cobalt. $([[ $DRAFT == 1 ]] && echo 'DRAFT: recorded before the card outline and Important shade changes landed.')"
+  echo "Scene: ${(C)SCENE}. $([[ $DRAFT == 1 ]] && echo 'DRAFT: recorded before the card outline and Important shade changes landed.')"
   echo; cat "$RESULTS"
 } > "$OUT/RECORDED.txt"
 echo "done: $OUT"

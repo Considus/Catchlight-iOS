@@ -126,14 +126,20 @@ final class SiteClipFlows: XCTestCase {
         continueAfterFailure = false
     }
 
-    /// Launch on the demo Takes in the Cobalt Scene, Daylight or Night (`$CLIP_APPEARANCE`),
-    /// with every animation at its real speed. Returns once the timeline shows.
+    /// Launch on the demo Takes in the Scene `$CLIP_SCENE` (Cobalt when unset), Daylight or Night
+    /// (`$CLIP_APPEARANCE`), with every animation at its real speed. Returns once the timeline shows.
+    ///
+    /// The Scene goes in as a launch argument: a `--uitesting` launch clears the saved Scene, but
+    /// a launch argument sits above the saved value, so it holds on both the scouting and the
+    /// recorded launch without changing the app.
     private func launchDemo(extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        let mode = ProcessInfo.processInfo.environment["CLIP_APPEARANCE"] ?? "daylight"
+        let env = ProcessInfo.processInfo.environment
+        let mode = env["CLIP_APPEARANCE"] ?? "daylight"
+        let scene = env["CLIP_SCENE"].map { ["-catchlight.scene", $0] } ?? []
         app.launchArguments = ["--uitesting", "--uitesting-demo",
                                "-catchlight.focusRowTimeScale", "1",
-                               "-appearanceMode", mode, "-catchlight.creationStamp", "off"] + extra
+                               "-appearanceMode", mode, "-catchlight.creationStamp", "off"] + scene + extra
         app.launch()
         XCTAssertTrue(anyElement(in: app, id: "take-iris").waitForExistence(timeout: 15), "No Take on the timeline")
         return app
