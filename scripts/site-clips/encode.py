@@ -35,7 +35,10 @@ def duration(path):
 def frame_diffs(raw, tmp):
     """The recording at a steady 30 fps, and the mean 0-255 change from each frame to the last."""
     cfr = os.path.join(tmp, "cfr.mov")
-    run(["ffmpeg", "-y", "-i", raw, "-vf", f"fps={FPS}", "-an", "-c:v", "libx264", "-crf", "12", cfr])
+    # +igndts: the simulator's recordings can carry two frames with the same display time, and ffmpeg
+    # then falls back to the decode times, which run seconds behind. The end-of-test frames then land
+    # seconds early and the clip ends on the Home Screen. Read the display times only.
+    run(["ffmpeg", "-y", "-fflags", "+igndts", "-i", raw, "-vf", f"fps={FPS}", "-an", "-c:v", "libx264", "-crf", "12", cfr])
     gw, gh = 48, 104
     out = run(["ffmpeg", "-i", cfr, "-vf", f"scale={gw}:{gh},format=gray", "-f", "rawvideo", "-"]).stdout
     size = gw * gh
