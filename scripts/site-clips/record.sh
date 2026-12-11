@@ -137,7 +137,8 @@ for clip in $CLIPS; do
     # Quality is never lowered past crf 34 to fit: a clip over its ceiling is kept and flagged.
     extra=(--max-crf 34 --ceiling "${CEILING[$clip]}")
     [[ "$clip" == shaping-a-take ]] && extra+=(--focus-tap 1)   # the editor's Iris is its second tap
-    python3 "${0:A:h}/encode.py" "$run/raw.mov" "$run/$clip.taps.json" "$OUT" "$stem$suffix$SCENE_SUFFIX" "$look" $extra | tee -a "$RESULTS"
+    # Repo-root relative: the script has already done cd "$ROOT", and ${0:A:h} would resolve against it.
+    python3 scripts/site-clips/encode.py "$run/raw.mov" "$run/$clip.taps.json" "$OUT" "$stem$suffix$SCENE_SUFFIX" "$look" $extra | tee -a "$RESULTS"
    done
   done
 done
