@@ -19,7 +19,7 @@ ROOT="${0:A:h:h:h}"
 WORK="$HOME/CatchlightBuild/site-clips-work"
 DEVICE_NAME="${CLIP_DEVICE:-Claude iPhone 17}"
 DRAFT=0; ONLY_CLIP=""; ONLY_APPEARANCE=""; OUT=""; RUNS=1; SCENE=cobalt
-while (( $# )); do
+while [[ $# -gt 0 ]]; do
   case "$1" in
     --draft) DRAFT=1 ;;
     --clip) ONLY_CLIP="$2"; shift ;;
@@ -47,11 +47,11 @@ if [[ $DRAFT == 0 && -n "$(git -C "$ROOT" status --porcelain -- Catchlight Tests
   echo "refusing a final run with uncommitted changes: the note beside the files names the commit" >&2; exit 1
 fi
 
-for tool in xcodegen ffmpeg cwebp xcrun; do command -v $tool >/dev/null || { echo "missing $tool" >&2; exit 1; }; done
+for tool in xcodegen ffmpeg cwebp xcrun; do whence -p "$tool" >/dev/null || { echo "missing $tool" >&2; exit 1; }; done
 
 # --- the simulator -----------------------------------------------------------------------
 UDID="$(xcrun simctl list devices available | grep -F "    $DEVICE_NAME (" | head -1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/' || true)"
-if [[ -z "$UDID" && "$DEVICE_NAME" != "Claude iPhone 17" ]]; then
+if [[ -z "$UDID" && "Claude iPhone 17" != "$DEVICE_NAME" ]]; then
   # Only the default simulator is created here: another name made as a plain iPhone 17 would be mislabelled.
   echo "no available simulator named $DEVICE_NAME" >&2; exit 1
 fi
@@ -60,6 +60,9 @@ if [[ -z "$UDID" ]]; then
   UDID="$(xcrun simctl create "$DEVICE_NAME" com.apple.CoreSimulator.SimDeviceType.iPhone-17 "$RUNTIME")"
   echo "created $DEVICE_NAME $UDID"
 fi
+# Read before the cd below: the note at the end names them.
+DEVICE_LABEL="$(xcrun simctl list devices | grep -F "$UDID" | head -1 | sed -E -e 's/^ +//' -e 's/ \(.*//' || true)"
+IOS_VERSION="$(xcrun simctl list runtimes | grep -E '^iOS' | tail -1 | sed -E 's/iOS ([0-9.]+).*/\1/' || true)"
 RECORDER_PID=""
 cleanup() {
   [[ -n "$RECORDER_PID" ]] && kill -INT "$RECORDER_PID" 2>/dev/null || true
@@ -88,16 +91,27 @@ typeset -A TESTS=( shaping-a-take testClip1_shapingATake setting-a-reminder test
 # The size ceiling for each clip, in bytes (agreed with the Webmaster).
 typeset -A CEILING=( shaping-a-take 250000 setting-a-reminder 300000 sequence 200000 reordering-a-list 200000 )
 CLIPS=(shaping-a-take setting-a-reminder sequence reordering-a-list)
-[[ -n "$ONLY_CLIP" ]] && { [[ -n "${CEILING[$ONLY_CLIP]:-}" ]] || { echo "unknown clip: $ONLY_CLIP (one of: ${(k)CEILING})" >&2; exit 2; }; CLIPS=("$ONLY_CLIP"); }
+if [[ -n "$ONLY_CLIP" ]]; then
+  if [[ -z "${CEILING[$ONLY_CLIP]:-}" ]]; then
+    echo "unknown clip: $ONLY_CLIP (one of: ${(k)CEILING})" >&2
+    exit 2
+  fi
+  set -A CLIPS "$ONLY_CLIP"
+fi
 APPEARANCES=(daylight night)
-[[ -n "$ONLY_APPEARANCE" ]] && APPEARANCES=("$ONLY_APPEARANCE")
+if [[ -n "$ONLY_APPEARANCE" ]]; then
+  set -A APPEARANCES "$ONLY_APPEARANCE"
+fi
 
 RESULTS="$WORK/results.jsonl"; : > "$RESULTS"
 for clip in $CLIPS; do
   # Setting a reminder varies run to run with the app and XCUITest: a final run records it three times.
-  clip_runs=$RUNS; [[ $DRAFT == 0 && $RUNS == 1 && "$clip" == setting-a-reminder ]] && clip_runs=3
+  clip_runs=$RUNS
+  if [[ 0 == $DRAFT && 1 == $RUNS && setting-a-reminder == "$clip" ]]; then
+    clip_runs=3
+  fi
   for look in $APPEARANCES; do
-   for run_n in {1..$clip_runs}; do
+   for run_n in $(seq 1 $clip_runs); do
     run="$WORK/$clip-$look-$SCENE"; rm -rf "$run"; mkdir -p "$run"
     suffix=""; [[ $clip_runs -gt 1 ]] && suffix="-run$run_n"
     echo "== $clip / $look / $SCENE"
@@ -123,7 +137,8 @@ for clip in $CLIPS; do
     # Quality is never lowered past crf 34 to fit: a clip over its ceiling is kept and flagged.
     extra=(--max-crf 34 --ceiling "${CEILING[$clip]}")
     [[ "$clip" == shaping-a-take ]] && extra+=(--focus-tap 1)   # the editor's Iris is its second tap
-    "$ROOT/scripts/site-clips/encode.py" "$run/raw.mov" "$run/$clip.taps.json" "$OUT" "$stem$suffix$SCENE_SUFFIX" "$look" $extra | tee -a "$RESULTS"
+    # Repo-root relative: the script has already done cd "$ROOT", and ${0:A:h} would resolve against it.
+    python3 scripts/site-clips/encode.py "$run/raw.mov" "$run/$clip.taps.json" "$OUT" "$stem$suffix$SCENE_SUFFIX" "$look" $extra | tee -a "$RESULTS"
    done
   done
 done
@@ -131,7 +146,7 @@ done
 # --- the note beside the files -----------------------------------------------------------
 {
   echo "Catchlight-iOS commit: $(git rev-parse HEAD)$([[ -n "$(git status --porcelain -- Catchlight Tests project.yml)" ]] && echo ' (+ uncommitted changes)')"
-  echo "Recorded: $(date '+%F %T')  Device: $DEVICE_NAME, $(xcrun simctl list devices | grep -F "$UDID" | head -1 | sed 's/ (.*//' | xargs), iOS $(xcrun simctl list runtimes | grep -E '^iOS' | tail -1 | sed -E 's/iOS ([0-9.]+).*/\1/')"
+  echo "Recorded: $(date '+%F %T')  Device: $DEVICE_NAME, $DEVICE_LABEL, iOS $IOS_VERSION"
   echo "Scene: ${(C)SCENE}. $([[ $DRAFT == 1 ]] && echo 'DRAFT: recorded before the card outline and Important shade changes landed.')"
   echo; cat "$RESULTS"
 } > "$OUT/RECORDED.txt"
