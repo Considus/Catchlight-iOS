@@ -243,9 +243,9 @@ jobs:
         # retry passed because iOS shows it once. The tests now dismiss it
         # (`dismissKeyboardIntroductionIfPresent` in UITestSupport), and a failure fails the check.
         #
-        # Overlap (2026-12-12): scripts/ci/run-ios-tests.sh boots the simulators while the app
-        # builds and runs the one slow StoreKit test beside the rest on a second simulator.
-        # It runs the same tests as one `xcodebuild test` did; see the script's header.
+        # Overlap (2026-12-12): scripts/ci/run-ios-tests.sh boots the simulator while the app
+        # builds, then runs the tests on it. It runs the same tests as one `xcodebuild test`
+        # did; see the script's header.
         #
         # SCOPE: on a pull request or in the merge queue, both simulators run the unit tests
         # (CatchlightTests) and the UI test classes in UI_SMOKE, unless the PR carries the
