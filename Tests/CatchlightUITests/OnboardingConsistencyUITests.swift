@@ -22,6 +22,11 @@ final class OnboardingConsistencyUITests: XCTestCase {
         .complete: "Start using Catchlight",
     ]
 
+    /// The cases here read these buttons only, so one shared walk records just them.
+    private static func walk() -> [OnboardingStep: OnboardingSnapshot] {
+        OnboardingWalkCache.snapshots(buttons: ["Go back", "Back"] + Array(primaryLabels.values))
+    }
+
     /// The Dailies toolbar's panel: the four columns, as the Add column's leading edge to the
     /// Search column's trailing edge, at their full height.
     private func dailiesToolbarFrame() -> CGRect {
@@ -39,9 +44,12 @@ final class OnboardingConsistencyUITests: XCTestCase {
     func testNoStepShowsGoBack_andTheBackButtonsSayBack() {
         continueAfterFailure = true
         var backSeen = [OnboardingStep]()
-        walkOnboarding { step, app in
-            XCTAssertFalse(app.buttons["Go back"].exists, "\(step): a button still says Go back")
-            if app.buttons["Back"].exists { backSeen.append(step) }
+        let seen = Self.walk()
+        OnboardingWalkCache.requireEveryStep(seen)
+        for step in OnboardingStep.allCases {
+            guard let snapshot = seen[step] else { continue }
+            XCTAssertFalse(snapshot.exists("Go back"), "\(step): a button still says Go back")
+            if snapshot.exists("Back") { backSeen.append(step) }
         }
         XCTAssertEqual(backSeen, [.restore, .localWarning], "the steps with a Back button")
     }
@@ -49,12 +57,13 @@ final class OnboardingConsistencyUITests: XCTestCase {
     func testPrimaryButtonsShareOnePlace() {
         continueAfterFailure = true
         var minYs = [OnboardingStep: CGFloat]()
-        walkOnboarding { step, app in
-            guard let label = Self.primaryLabels[step] else { return }
-            let button = app.buttons[label]
-            XCTAssertTrue(button.exists, "\(step): no '\(label)' button")
-            minYs[step] = button.frame.minY
-            XCTAssertGreaterThanOrEqual(button.frame.height, 44, "\(step): under the 44pt touch target")
+        let seen = Self.walk()
+        OnboardingWalkCache.requireEveryStep(seen)
+        for step in OnboardingStep.allCases {
+            guard let label = Self.primaryLabels[step], let snapshot = seen[step] else { continue }
+            XCTAssertTrue(snapshot.exists(label), "\(step): no '\(label)' button")
+            minYs[step] = snapshot.frame(label).minY
+            XCTAssertGreaterThanOrEqual(snapshot.frame(label).height, 44, "\(step): under the 44pt touch target")
         }
         XCTAssertEqual(minYs.count, Self.primaryLabels.count)
         guard let first = minYs.values.first else { return }
@@ -66,15 +75,17 @@ final class OnboardingConsistencyUITests: XCTestCase {
     func testPrimaryButtonsTakeHalfTheDailiesToolbarHeightAtItsPlace() {
         continueAfterFailure = true
         let toolbar = dailiesToolbarFrame()
-        walkOnboarding { step, app in
-            guard let label = Self.primaryLabels[step] else { return }
-            let frame = app.buttons[label].frame
+        let seen = Self.walk()
+        OnboardingWalkCache.requireEveryStep(seen)
+        for step in OnboardingStep.allCases {
+            guard let label = Self.primaryLabels[step], let snapshot = seen[step] else { continue }
+            let frame = snapshot.frame(label)
             XCTAssertEqual(frame.height, toolbar.height / 2, accuracy: 0.5, "\(step): height")
             XCTAssertEqual(frame.maxY, toolbar.maxY, accuracy: 0.5, "\(step): bottom edge")
             XCTAssertEqual(frame.minX, toolbar.minX, accuracy: 0.5, "\(step): leading inset")
             switch step {
             case .restore, .localWarning:
-                let back = app.buttons["Back"].frame
+                let back = snapshot.frame("Back")
                 XCTAssertEqual(back.maxX, toolbar.maxX, accuracy: 0.5, "\(step): trailing inset of the pair")
                 XCTAssertEqual(back.height, toolbar.height / 2, accuracy: 0.5, "\(step): Back height")
                 XCTAssertEqual(back.minY, frame.minY, accuracy: 0.5, "\(step): the pair shares a top edge")

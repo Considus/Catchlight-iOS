@@ -92,6 +92,47 @@ func walkOnboarding(contentSize: String? = nil, appearance: String = "night", fi
     return app
 }
 
+/// What a walk saw on each step: the frame of every button on screen, by label. Cases that only
+/// read button positions share one walk through `OnboardingWalkCache` instead of launching and
+/// walking onboarding again each, and judge the same frames a live read at that step would give.
+struct OnboardingSnapshot {
+    var buttons = [String: CGRect]()
+    func exists(_ label: String) -> Bool { buttons[label] != nil }
+    func frame(_ label: String) -> CGRect { buttons[label] ?? .zero }
+}
+
+enum OnboardingWalkCache {
+    private static var walks = [String: [OnboardingStep: OnboardingSnapshot]]()
+
+    /// One walk per launch setting for the whole test run. The walk's own checks fail the first case
+    /// that asks. A walk that did not reach every step hands the later cases a short snapshot, and
+    /// each of them fails on the missing steps (see `requireEveryStep`).
+    static func snapshots(buttons labels: [String], contentSize: String? = nil, appearance: String = "night",
+                          file: StaticString = #filePath, line: UInt = #line) -> [OnboardingStep: OnboardingSnapshot] {
+        let key = "\(contentSize ?? "default")|\(appearance)|\(labels.sorted().joined(separator: ","))"
+        if let cached = walks[key] { return cached }
+        var seen = [OnboardingStep: OnboardingSnapshot]()
+        walkOnboarding(contentSize: contentSize, appearance: appearance, file: file, line: line) { step, app in
+            var snapshot = OnboardingSnapshot()
+            // Only the buttons the caller reads: listing every button on screen costs seconds a step.
+            for label in labels {
+                let button = app.buttons[label]
+                if button.exists { snapshot.buttons[label] = button.frame }
+            }
+            seen[step] = snapshot
+        }
+        // A walk that stopped early is not kept, so the next case walks again and reports for itself.
+        if seen.count == OnboardingStep.allCases.count { walks[key] = seen }
+        return seen
+    }
+
+    static func requireEveryStep(_ seen: [OnboardingStep: OnboardingSnapshot],
+                                 file: StaticString = #filePath, line: UInt = #line) {
+        let missing = OnboardingStep.allCases.filter { seen[$0] == nil }
+        XCTAssertTrue(missing.isEmpty, "the walk never reached: \(missing)", file: file, line: line)
+    }
+}
+
 /// At the accessibility sizes a step is taller than the screen: scroll the content in short
 /// drags until the element can be tapped (not under the pinned buttons or the status bar). The
 /// direction comes from where the element is: in the top half the content is dragged down, else up.
