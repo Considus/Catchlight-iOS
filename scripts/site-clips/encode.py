@@ -5,8 +5,7 @@
 
 Writes OUT_DIR/NAME-APPEARANCE.mp4 (H.264, 600x1304, 30 fps, at most 200 KB), a WebP still of the
 final held frame without the tap dots (at most 30 KB) and a contact sheet. The tap dots are drawn
-here, from the flow's logged coordinates and times: the app and the recording stay untouched.
-"""
+here, from the flow's logged coordinates and times: the app and the recording stay untouched."""
 import json, subprocess, sys, os, tempfile, math
 
 W, H, FPS = 600, 1304, 30
@@ -23,8 +22,11 @@ DOT_PT, DOT_FROM_PT, IN_S, LEAD_S, FADE_S = 36.0, 44.0, 0.18, 0.40, 0.25
 RING_FROM_PT, RING_TO_PT, RING_S, RING_STROKE_PT, RING_OPACITY = 36.0, 72.0, 0.50, 2.0, 0.5
 
 
+NICE = ["nice", "-n", "10"]
+
+
 def run(cmd, **kw):
-    return subprocess.run(cmd, check=True, capture_output=True, **kw)
+    return subprocess.run(NICE + cmd, check=True, capture_output=True, **kw)
 
 
 def duration(path):
@@ -130,7 +132,8 @@ def distance(a, b):
 def settle_timing(frames, a, b, eps=0.35):
     """How long a screen change takes, independent of the frame rate. Between times a and b (a
     tap, and the next tap): the change starts at the first frame that differs from the frame at a,
-    and is settled from the first frame after which every frame is within eps of the frame at b."""
+    and is settled from the first frame after which every frame is within eps of the frame at b.
+    """
     inside = [(t, f) for t, f in frames if a <= t <= b]
     if len(inside) < 3:
         return None
@@ -142,6 +145,34 @@ def settle_timing(frames, a, b, eps=0.35):
         return None
     return {"starts_s": round(began, 3), "settled_s": round(settled, 3), "ms": round((settled - began) * 1000),
             "frames_between": sum(1 for t, _ in inside if began <= t <= settled)}
+
+
+def find_fits_crf(make_fn, crf_min: int, crf_max: int, ceiling: int) -> tuple[int, int]:
+    """Find the lowest CRF whose file size is <= ceiling using bisection.
+    
+    Uses bisection to efficiently find the smallest CRF (highest quality) that fits.
+    Returns (crf, size_at_crf). If no CRF fits within ceiling, returns (crf_max, size_at_crf_max).
+    """
+    low, high = crf_min, crf_max
+    best_crf, best_size = high, -1
+    
+    while low <= high:
+        mid = (low + high) // 2
+        size = make_fn(mid)
+        
+        if 0 < size <= ceiling:
+            # This CRF fits - try lower (higher quality)
+            best_crf, best_size = mid, size
+            high = mid - 1
+        else:
+            # Too large or error - try higher (lower quality)
+            low = mid + 1
+    
+    if best_size == -1:
+        # Nothing fit - return the size at max CRF for the caller to report
+        best_size = make_fn(crf_max)
+    
+    return best_crf, best_size
 
 
 def encode(raw, taps_json, out_dir, stem, appearance, fixed_crf=None, focus_tap=0, max_crf=39, ceiling=MAX_MP4):
@@ -200,14 +231,20 @@ def encode(raw, taps_json, out_dir, stem, appearance, fixed_crf=None, focus_tap=
         mp4 = base + ".mp4"
         fit_crf = None
         if fixed_crf is None:
-            for crf in range(20, max_crf + 1):
-                size = make(mp4, graph, last, crf)
-                if size <= ceiling:
-                    break
-            else:
-                if max_crf >= 39:
-                    raise SystemExit(f"{mp4}: still {size} bytes at crf 39")
-                # A draft is not made worse to fit: keep it and say it is over.
+            # Use bisection to find the lowest CRF that fits within ceiling.
+            def probe_crf(crf):
+                probe_path = os.path.join(tmp, f"probe_{crf}.mp4")
+                return make(probe_path, graph, last, crf)
+            
+            crf, size = find_fits_crf(probe_crf, 20, max_crf, ceiling)
+            
+            # Move the winning probe to the final output path
+            probe_path = os.path.join(tmp, f"probe_{crf}.mp4")
+            os.replace(probe_path, mp4)
+            
+            # If even max_crf doesn't fit, flag it (same behavior as original)
+            if size > ceiling and max_crf >= 39:
+                raise SystemExit(f"{mp4}: still {size} bytes at crf 39")
         else:
             crf = fixed_crf
             size = make(mp4, graph, last, crf)
