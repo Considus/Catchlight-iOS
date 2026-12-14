@@ -23,8 +23,11 @@ DOT_PT, DOT_FROM_PT, IN_S, LEAD_S, FADE_S = 36.0, 44.0, 0.18, 0.40, 0.25
 RING_FROM_PT, RING_TO_PT, RING_S, RING_STROKE_PT, RING_OPACITY = 36.0, 72.0, 0.50, 2.0, 0.5
 
 
+NICE = ["nice", "-n", "10"]
+
+
 def run(cmd, **kw):
-    return subprocess.run(cmd, check=True, capture_output=True, **kw)
+    return subprocess.run(NICE + cmd, check=True, capture_output=True, **kw)
 
 
 def duration(path):
@@ -144,6 +147,21 @@ def settle_timing(frames, a, b, eps=0.35):
             "frames_between": sum(1 for t, _ in inside if began <= t <= settled)}
 
 
+def find_fits_crf(make_fn, crf_min, crf_max, ceiling):
+    """The lowest CRF in crf_min..crf_max whose file is at most ceiling bytes, by bisection: about
+    five encodes instead of up to twenty. File size falls as the CRF rises, so this is the CRF a walk
+    up from crf_min would stop at. Returns (crf, bytes), or (None, bytes at crf_max) if none fits."""
+    low, high, best = crf_min, crf_max, None
+    while low <= high:
+        mid = (low + high) // 2
+        size = make_fn(mid)
+        if size <= ceiling:
+            best, high = (mid, size), mid - 1
+        else:
+            low = mid + 1
+    return best or (None, make_fn(crf_max))
+
+
 def encode(raw, taps_json, out_dir, stem, appearance, fixed_crf=None, focus_tap=0, max_crf=39, ceiling=MAX_MP4):
     taps = json.load(open(taps_json))
     colour, fill = DOT[appearance]
@@ -200,23 +218,21 @@ def encode(raw, taps_json, out_dir, stem, appearance, fixed_crf=None, focus_tap=
         mp4 = base + ".mp4"
         fit_crf = None
         if fixed_crf is None:
-            for crf in range(20, max_crf + 1):
-                size = make(mp4, graph, last, crf)
-                if size <= ceiling:
-                    break
-            else:
+            def probe(c):
+                return make(os.path.join(tmp, f"probe_{c}.mp4"), graph, last, c)
+            crf, size = find_fits_crf(probe, 20, max_crf, ceiling)
+            if crf is None:
                 if max_crf >= 39:
                     raise SystemExit(f"{mp4}: still {size} bytes at crf 39")
                 # A draft is not made worse to fit: keep it and say it is over.
+                crf = max_crf
+            os.replace(os.path.join(tmp, f"probe_{crf}.mp4"), mp4)
         else:
             crf = fixed_crf
             size = make(mp4, graph, last, crf)
             # What it would take to fit 200 KB, for the report only.
-            probe = os.path.join(tmp, "probe.mp4")
-            for c in range(crf, 45):
-                if make(probe, graph, last, c) <= ceiling:
-                    fit_crf = c
-                    break
+            fit_crf, _ = find_fits_crf(
+                lambda c: make(os.path.join(tmp, f"fit_{c}.mp4"), graph, last, c), crf, 44, ceiling)
         # Poster: the final held frame, without a dot.
         png = os.path.join(tmp, "poster.png")
         run(["ffmpeg", "-y", "-ss", f"{start + length - 0.15 - FADE:.3f}", "-i", cfr, "-frames:v", "1",
