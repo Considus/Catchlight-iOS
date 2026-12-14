@@ -248,12 +248,11 @@ def encode(raw, taps_json, out_dir, stem, appearance, fixed_crf=None, focus_tap=
         else:
             crf = fixed_crf
             size = make(mp4, graph, last, crf)
-            # What it would take to fit 200 KB, for the report only.
-            probe = os.path.join(tmp, "probe.mp4")
-            for c in range(crf, 45):
-                if make(probe, graph, last, c) <= ceiling:
-                    fit_crf = c
-                    break
+            # What it would take to fit 200 KB, for the report only (bisection).
+            def probe_fit(c):
+                probep = os.path.join(tmp, f"probe_fit_{c}.mp4")
+                return make(probep, graph, last, c)
+            _, fit_crf = find_fits_crf(probe_fit, crf, 45, ceiling)
         # Poster: the final held frame, without a dot.
         png = os.path.join(tmp, "poster.png")
         run(["ffmpeg", "-y", "-ss", f"{start + length - 0.15 - FADE:.3f}", "-i", cfr, "-frames:v", "1",
