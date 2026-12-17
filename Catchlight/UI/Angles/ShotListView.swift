@@ -209,28 +209,36 @@ struct ShotListView: View {
         }
     }
 
+    /// The tick. Its own function, because with the row's other views around it Xcode 27.3
+    /// gave up type-checking the whole Button and its modifiers ("unable to type-check this
+    /// expression in reasonable time").
+    private func checkboxButton(_ item: ChecklistItem) -> some View {
+        let touch = CatchlightLayout.minTouchTarget
+        let label: String = item.text.isEmpty ? String(localized: "Item") : item.text
+        let value: String = item.isComplete ? "checked" : "unchecked"
+        let hint: String = item.isComplete ? "Double-tap to untick this item." : "Double-tap to tick this item."
+        let traits: AccessibilityTraits = item.isComplete ? [.isButton, .isSelected] : .isButton
+        let glyph = TaskCheckbox(isComplete: item.isComplete)
+            .frame(width: touch, height: touch)
+            .contentShape(Rectangle())
+        return Button(action: { toggle(item.id) }, label: { glyph })
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("angle-checkbox")
+        .accessibilityLabel(label)
+        .accessibilityValue(value)
+        .accessibilityHint(hint)
+        .accessibilityAddTraits(traits)
+        .accessibilityAction(named: "Move up") { moveItem(item.id, by: -1) }
+        .accessibilityAction(named: "Move down") { moveItem(item.id, by: 1) }
+        .accessibilityAction(named: "Delete item") { deleteItem(item.id) }
+    }
+
     private func checkRow(_ item: ChecklistItem) -> some View {
         HStack(spacing: 12) {
             // TICK — the touch target is the box only (≤44pt), NOT the whole row
             // (owner 2026-06-18). Rounded square when open, ticked circle when done,
             // about half the previous glyph size.
-            Button {
-                toggle(item.id)
-            } label: {
-                TaskCheckbox(isComplete: item.isComplete)
-                    .frame(width: CatchlightLayout.minTouchTarget,
-                           height: CatchlightLayout.minTouchTarget)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("angle-checkbox")
-            .accessibilityLabel(item.text.isEmpty ? String(localized: "Item") : item.text)
-            .accessibilityValue(item.isComplete ? "checked" : "unchecked")
-            .accessibilityHint(item.isComplete ? "Double-tap to untick this item." : "Double-tap to tick this item.")
-            .accessibilityAddTraits(item.isComplete ? [.isButton, .isSelected] : .isButton)
-            .accessibilityAction(named: "Move up") { moveItem(item.id, by: -1) }
-            .accessibilityAction(named: "Move down") { moveItem(item.id, by: 1) }
-            .accessibilityAction(named: "Delete item") { deleteItem(item.id) }
+            checkboxButton(item)
 
             // Item text — completed recedes by COLOUR only (no strikethrough),
             // matching the normal Take view (`ckTextComplete`). Links are live
