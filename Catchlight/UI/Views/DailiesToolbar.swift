@@ -324,6 +324,17 @@ struct DailiesToolbar: View {
         glyph.stroke(style: StrokeStyle(lineWidth: 1.9, lineCap: .round, lineJoin: .round))
     }
 
+    /// A chip's icon, or the system symbol that replaces it in the long-press variant. Its own
+    /// function so the compiler type-checks it apart from the chip's Button.
+    @ViewBuilder
+    private func variantIcon(isVariant: Bool, symbol: String, normal: ToolbarGlyph) -> some View {
+        if isVariant {
+            Image(systemName: symbol).font(.system(size: 18, weight: .medium))
+        } else {
+            chipIcon(normal)
+        }
+    }
+
     /// Important: orthogonal to the type chips, so it neither clears them nor is cleared.
     private var importantChip: some View {
         Button {
@@ -361,13 +372,8 @@ struct DailiesToolbar: View {
             if suppressTasksTap { suppressTasksTap = false; return }
             ui.tapTasksFilter()
         } label: {
-            chipFace(icon: Group {
-                if state == .variant {
-                    Image(systemName: "checkmark.circle").font(.system(size: 18, weight: .medium))
-                } else {
-                    chipIcon(.task)
-                }
-            }, label: "Tasks", state: state)
+            chipFace(icon: variantIcon(isVariant: state == .variant, symbol: "checkmark.circle", normal: .task),
+                     label: "Tasks", state: state)
         }
         .buttonStyle(.plain)
         .simultaneousGesture(
@@ -393,13 +399,8 @@ struct DailiesToolbar: View {
             if suppressRemindersTap { suppressRemindersTap = false; return }
             ui.tapRemindersFilter()
         } label: {
-            chipFace(icon: Group {
-                if state == .variant {
-                    Image(systemName: "clock.badge.exclamationmark").font(.system(size: 18, weight: .medium))
-                } else {
-                    chipIcon(.clock)
-                }
-            }, label: "Reminders", state: state)
+            chipFace(icon: variantIcon(isVariant: state == .variant, symbol: "clock.badge.exclamationmark", normal: .clock),
+                     label: "Reminders", state: state)
         }
         .buttonStyle(.plain)
         .simultaneousGesture(
