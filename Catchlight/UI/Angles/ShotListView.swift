@@ -209,14 +209,28 @@ struct ShotListView: View {
         }
     }
 
+    /// What VoiceOver speaks for the tick's state and hint. These are `String`s, and a `String`
+    /// given to `accessibilityValue` or `accessibilityHint` is spoken as is, so each goes through
+    /// the string catalogue here (a literal given straight to the modifier would be looked up
+    /// by itself). `bundle` is there so a test can read another language.
+    static func checkboxValue(isComplete: Bool, bundle: Bundle = .main) -> String {
+        isComplete ? String(localized: "checked", bundle: bundle) : String(localized: "unchecked", bundle: bundle)
+    }
+
+    static func checkboxHint(isComplete: Bool, bundle: Bundle = .main) -> String {
+        isComplete
+            ? String(localized: "Double-tap to untick this item.", bundle: bundle)
+            : String(localized: "Double-tap to tick this item.", bundle: bundle)
+    }
+
     /// The tick. Its own function, because with the row's other views around it Xcode 27.3
     /// gave up type-checking the whole Button and its modifiers ("unable to type-check this
     /// expression in reasonable time").
     private func checkboxButton(_ item: ChecklistItem) -> some View {
         let touch = CatchlightLayout.minTouchTarget
         let label: String = item.text.isEmpty ? String(localized: "Item") : item.text
-        let value: String = item.isComplete ? "checked" : "unchecked"
-        let hint: String = item.isComplete ? "Double-tap to untick this item." : "Double-tap to tick this item."
+        let value: String = Self.checkboxValue(isComplete: item.isComplete)
+        let hint: String = Self.checkboxHint(isComplete: item.isComplete)
         let traits: AccessibilityTraits = item.isComplete ? [.isButton, .isSelected] : .isButton
         let glyph = TaskCheckbox(isComplete: item.isComplete)
             .frame(width: touch, height: touch)
