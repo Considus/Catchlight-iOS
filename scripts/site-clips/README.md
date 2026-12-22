@@ -11,6 +11,10 @@ scripts/site-clips/record.sh --clip sequence --appearance night   # one clip
 scripts/site-clips/record.sh --appearance night --scene jade --device "iPhone 17 Pro Max"   # one Scene, on another simulator
 ```
 
+Run one take at a time: a second one stops at once, as takes share one work folder. A full
+four-clip take runs well past 10 minutes (about 20). It has finished when `RECORDED.txt` is in its
+`--out` folder. A new take first renames an earlier note there to `RECORDED.previous.txt`.
+
 `--scene` defaults to Cobalt, which keeps the plain `<clip>-<look>.*` names. Any other Scene adds
 it before the extension: `<clip>-<look>.jade.mp4`. The flow passes it as the launch argument
 `-catchlight.scene`, because a `--uitesting` launch clears the saved Scene and a launch argument

@@ -43,11 +43,19 @@ if [[ -z "$OUT" ]]; then
   [[ $DRAFT == 1 ]] && OUT="$OUT-draft"
 fi
 mkdir -p "$OUT" "$WORK"
+# One take at a time, whichever the simulator: takes share the work folder. The system drops the
+# lock when this script exits, however it exits, so a killed take never blocks the next one.
+zmodload zsh/system
+: >> "$WORK/take.lock"
+zsystem flock -t 0 "$WORK/take.lock" 2>/dev/null \
+  || { echo "another take is already running: wait for it to finish" >&2; exit 1; }
 if [[ $DRAFT == 0 && -n "$(git -C "$ROOT" status --porcelain -- Catchlight Tests project.yml scripts/site-clips)" ]]; then
   echo "refusing a final run with uncommitted changes: the note beside the files names the commit" >&2; exit 1
 fi
 
 for tool in xcodegen ffmpeg cwebp xcrun; do whence -p "$tool" >/dev/null || { echo "missing $tool" >&2; exit 1; }; done
+# RECORDED.txt marks a finished take, so one left by an earlier take in this folder is moved aside.
+if [[ -f "$OUT/RECORDED.txt" ]]; then mv -f "$OUT/RECORDED.txt" "$OUT/RECORDED.previous.txt"; fi
 
 # --- the simulator -----------------------------------------------------------------------
 UDID="$(xcrun simctl list devices available | grep -F "    $DEVICE_NAME (" | head -1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/' || true)"
