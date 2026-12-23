@@ -25,12 +25,14 @@ final class WritingToolsOffFieldTests: XCTestCase {
 
     /// Every text input on screen once `view` has settled with at least `expected` of them.
     ///
-    /// Keep the wait async. The share sheet builds its note only after loading, and on
-    /// iOS 18.5 a synchronous run-loop spin left the field unbuilt even once the sheet was
-    /// ready. Sleeping between checks finds it.
+    /// The share sheet builds its note only after loading, so the window has to be one the
+    /// app really draws: attached to its scene, with the wait async. Without both, CI has
+    /// found no note field on iOS 18.5 and on 26.
     private func fields<V: View>(in view: V, expected: Int) async throws -> [Field] {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let host = UIHostingController(rootView: view)
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 1200))
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 393, height: 1200)
         window.rootViewController = host
         window.makeKeyAndVisible()
         defer { window.isHidden = true }
