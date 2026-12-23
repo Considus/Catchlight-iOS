@@ -55,8 +55,8 @@ final class WritingToolsOffFieldTests: XCTestCase {
         return found
     }
 
-    // TEMPORARY, removed in the next commit: records what the old run-loop wait saw.
-    func testProbe_runLoopWait() {
+    // TEMPORARY, removed in the next commit: the old synchronous wait, step by step.
+    func testShareNoteProbe_oldWait() {
         var loaded = false
         let host = UIHostingController(rootView: ShareSheetView(load: { loaded = true; return ["x"] },
                                                                 onSave: { _ in true },
@@ -65,12 +65,20 @@ final class WritingToolsOffFieldTests: XCTestCase {
         window.rootViewController = host
         window.makeKeyAndVisible()
         defer { window.isHidden = true }
-        let deadline = Date().addingTimeInterval(5)
-        while !loaded && Date() < deadline {
+
+        func names(_ view: UIView) -> [String] {
+            [String(describing: type(of: view))] + view.subviews.flatMap(names)
+        }
+        for tick in 1...50 {
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))
             host.view.layoutIfNeeded()
+            let all = names(host.view)
+            let inputs = all.filter { $0.contains("TextField") || $0.contains("TextView") }
+            if tick == 1 || tick % 10 == 0 {
+                print("WT-PROBE tick \(tick) loaded \(loaded) inputs \(inputs) views \(all.count) "
+                      + "spinner \(all.contains { $0.contains("ActivityIndicator") })")
+            }
         }
-        print("WT-PROBE run-loop wait: load ran = \(loaded), iOS \(UIDevice.current.systemVersion)")
     }
 
     func testShareNote_neverOffersWritingTools() async throws {

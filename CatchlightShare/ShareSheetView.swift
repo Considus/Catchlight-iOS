@@ -88,6 +88,7 @@ struct ShareSheetView: View {
 
     @ViewBuilder
     private var content: some View {
+        let _ = print("WT-PROBE body phase \(phase)")
         switch phase {
         case .loading:
             ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
@@ -227,6 +228,9 @@ struct ShareSheetView: View {
             // ~25% taller than the first cut (owner device round 4). This is where the value of
             // the screen is: the thought you add, not the link you already have.
             .lineLimit(5...10)
+            // Always off: the note is saved into a Take, and the extension can't read the
+            // app's Writing Tools choice.
+            .writingToolsBehavior(.disabled)
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .flatField()
