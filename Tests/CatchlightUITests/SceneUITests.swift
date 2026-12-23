@@ -170,6 +170,12 @@ extension CoreFlowsUITests {
             toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
             Thread.sleep(forTimeInterval: 2)
             print("DIAGRUN \(step): toggle \(was) -> \(toggle.value as? String ?? "?")")
+            // Does another app, Apple's own, draw Dark when the toggle says Dark?
+            let shot = XCUIScreen.main.screenshot().image
+            let drawn = [0.3, 0.6, 0.9].map { fraction -> String in
+                "\(SceneUITests().pixel(at: CGPoint(x: 4, y: shot.size.height * fraction), of: shot))"
+            }.joined(separator: " ")
+            print("DIAGRUN \(step): Apple's Settings draws \(drawn)")
             app.activate()
             Thread.sleep(forTimeInterval: 4)
             print("DIAGRUN \(step): back in app, sheet=\(sheet.exists) dailies \(dailies())")
