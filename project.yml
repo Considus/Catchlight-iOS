@@ -305,6 +305,9 @@ targets:
       # App-module unit tests (`@testable import Catchlight`). The CatchlightCore
       # suite lives with Core in Considus/Catchlight-Core and runs there.
       - path: Tests/CatchlightAppTests
+      # The share sheet lives in the extension, which no test bundle can import, so
+      # `WritingToolsOffFieldTests` compiles the one file here.
+      - path: CatchlightShare/ShareSheetView.swift
       # `EnglishWordlistTests` loads bip39-english.txt from
       # `Bundle(for: Self.self)` (the test bundle). Without this entry the
       # resource is only in the app bundle and the test fails on CI with
@@ -320,6 +323,8 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: com.considus.catchlight.tests
         TARGETED_DEVICE_FAMILY: "1"   # iPhone-only — see settings.base
+        # Lets `ShareSheetView.swift` import the app when this bundle compiles it.
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) CATCHLIGHT_TESTS"
     dependencies:
       - target: Catchlight
       - package: CatchlightCore
