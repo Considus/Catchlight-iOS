@@ -40,10 +40,10 @@ struct SettingsView: View {
     @AppStorage(WritingToolsBehaviour.defaultsKey) private var writingToolsRaw: String = WritingToolsBehaviour.default.rawValue
 
     @State private var vm = SettingsViewModel()
-    /// The phone's Light or Dark. Read from the SCREEN to start with — not
+    /// The phone's Light or Dark. Read from the WINDOW SCENE — not
     /// `UITraitCollection.current`, which carries this view's own (stale) override and
     /// would keep System stuck on the previously-forced scheme (owner 2026-06-19).
-    @State private var deviceScheme = ColorScheme(UIScreen.main.traitCollection.userInterfaceStyle) ?? .light
+    @State private var deviceScheme = DeviceSchemeReader.current
     /// The icon on the Home Screen, read from iOS when Settings opens (`AppIconChoice`).
     @State private var appIcon: CatchlightScene = AppIconChoice.current
     /// The Import-result message; non-nil presents the confirmation alert (owner 2026-06-22).
@@ -1237,6 +1237,12 @@ struct SettingsView: View {
 /// scene, because the window and the sheet carry a forced scheme and the scene does not.
 private struct DeviceSchemeReader: UIViewRepresentable {
     @Binding var scheme: ColorScheme
+
+    /// The value to start with, before the probe is on screen.
+    static var current: ColorScheme {
+        let scene = UIApplication.shared.connectedScenes.lazy.compactMap { $0 as? UIWindowScene }.first
+        return scene?.traitCollection.userInterfaceStyle == .dark ? .dark : .light
+    }
 
     func makeUIView(context: Context) -> Probe { Probe() }
 
