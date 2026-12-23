@@ -131,6 +131,11 @@ struct SettingsView: View {
         // scheme and re-themes live in every direction.
         .preferredColorScheme(settingsScheme)
         .background(DeviceSchemeReader(scheme: $deviceScheme))
+        .overlay(alignment: .top) {
+            TimelineView(.periodic(from: .now, by: 0.2)) { _ in
+                Text(diagnostic).font(.system(size: 8)).accessibilityIdentifier("scheme-diag")
+            }
+        }
         .presentationDragIndicator(.visible)
         .task {
             #if DEBUG
@@ -404,6 +409,16 @@ struct SettingsView: View {
         // once — matching `cloudStorageRow`, which already did it this way.
         .accessibilityLabel(accessibilityLabel)
         .accessibilityValue(accessibilityValue ?? selectionLabel)
+    }
+
+    private var diagnostic: String {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let windows = scenes.flatMap(\.windows)
+            .map { "\($0.traitCollection.userInterfaceStyle.rawValue)/\($0.overrideUserInterfaceStyle.rawValue)" }
+        return "DIAG scene=\(scenes.map { $0.traitCollection.userInterfaceStyle.rawValue })"
+            + " screen=\(UIScreen.main.traitCollection.userInterfaceStyle.rawValue)"
+            + " windows(style/override)=\(windows)"
+            + " state=\(deviceScheme == .dark ? "dark" : "light")"
     }
 
     /// The scheme to FORCE on the Settings sheet. Night/Daylight map directly; System

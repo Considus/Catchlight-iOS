@@ -114,6 +114,71 @@ final class SceneUITests: XCTestCase {
         assertMarginIs(0x0B0E2A, "Cobalt Dark ground", in: app, sheet: sheet)
     }
 
+}
+
+/// Diagnostic only, never merged: in a class every pull request runs.
+extension CoreFlowsUITests {
+    /// What the phone, the app and the sheet each report.
+    func testDiagnostic_appearance() {
+        let before = XCUIDevice.shared.appearance
+        addTeardownBlock { XCUIDevice.shared.appearance = before }
+        print("DIAGRUN before=\(before.rawValue)")
+        XCUIDevice.shared.appearance = .dark
+        print("DIAGRUN after-set-dark readback=\(XCUIDevice.shared.appearance.rawValue)")
+
+        let app = XCUIApplication()
+        app.launchArguments = ["--uitesting", "-appearanceMode", "system"]
+        app.launch()
+        let tab = app.descendants(matching: .any).matching(identifier: "angle-tab").firstMatch
+        XCTAssertTrue(tab.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 3)
+        func dailies() -> String {
+            let image = XCUIScreen.main.screenshot().image
+            return [CGFloat(0.3), 0.5, 0.7].map { "\(SceneUITests().pixel(at: CGPoint(x: 4, y: image.size.height * $0), of: image))" }
+                .joined(separator: " ")
+        }
+        print("DIAGRUN dailies, set dark before launch: \(dailies())")
+
+        swipeUpWhenReady(tab)
+        let sheet = app.descendants(matching: .any).matching(identifier: "settings-sheet").firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+        func report(_ step: String) {
+            Thread.sleep(forTimeInterval: 4)
+            let diag = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'DIAG'")).firstMatch
+            let margin = SceneUITests().pixel(at: CGPoint(x: sheet.frame.minX + 6, y: sheet.frame.minY + sheet.frame.height / 3),
+                                              of: XCUIScreen.main.screenshot().image)
+            print("DIAGRUN \(step): readback=\(XCUIDevice.shared.appearance.rawValue) margin=\(margin) "
+                  + (diag.exists ? diag.label : "no diag label"))
+        }
+        report("sheet open, phone dark")
+        XCUIDevice.shared.appearance = .light
+        report("switched light")
+        XCUIDevice.shared.appearance = .dark
+        report("switched dark")
+        sheet.swipeDown(velocity: .fast)
+        Thread.sleep(forTimeInterval: 3)
+        print("DIAGRUN dailies, after switching to dark with app running: \(dailies())")
+
+        // Which of these gets a simulator that ignored the switch to apply it?
+        func relaunch(_ step: String) {
+            app.terminate()
+            app.launch()
+            XCTAssertTrue(tab.waitForExistence(timeout: 10))
+            Thread.sleep(forTimeInterval: 3)
+            print("DIAGRUN dailies, \(step): readback=\(XCUIDevice.shared.appearance.rawValue) \(dailies())")
+        }
+        relaunch("relaunched")
+        XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 2)
+        XCUIDevice.shared.appearance = .light
+        Thread.sleep(forTimeInterval: 2)
+        XCUIDevice.shared.appearance = .dark
+        Thread.sleep(forTimeInterval: 2)
+        relaunch("set light then dark from the home screen")
+    }
+}
+
+extension SceneUITests {
     // MARK: - Helpers
 
     /// Set the phone's appearance (put back after the test), launch in `mode`, open Settings.
@@ -216,7 +281,7 @@ final class SceneUITests: XCTestCase {
         return "the sheet's margin drew \(drawn), expected \(e)"
     }
 
-    private func pixel(at point: CGPoint, of image: UIImage) -> (Int, Int, Int) {
+    fileprivate func pixel(at point: CGPoint, of image: UIImage) -> (Int, Int, Int) {
         guard let cg = image.cgImage else { return (-1, -1, -1) }
         var rgba = [UInt8](repeating: 0, count: 4)
         let space = CGColorSpace(name: CGColorSpace.sRGB)!
