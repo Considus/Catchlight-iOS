@@ -88,7 +88,49 @@ final class SceneUITests: XCTestCase {
         assertToolbarGround(0x05070A, "Onyx Dark ground", in: app)
     }
 
+    // MARK: - The phone's Light and Dark switch
+
+    func testSystemMode_openSettingsFollowsThePhoneFromLightToDark() {
+        let (app, sheet) = openSettings(mode: "system", phone: .light)
+        assertMarginIs(0xF4F5FA, "Cobalt Light ground", in: app, sheet: sheet)
+
+        XCUIDevice.shared.appearance = .dark
+        assertMarginIs(0x0B0E2A, "Cobalt Dark ground after the phone went Dark", in: app, sheet: sheet)
+    }
+
+    func testSystemMode_openSettingsFollowsThePhoneFromDarkToLight() {
+        let (app, sheet) = openSettings(mode: "system", phone: .dark)
+        assertMarginIs(0x0B0E2A, "Cobalt Dark ground", in: app, sheet: sheet)
+
+        XCUIDevice.shared.appearance = .light
+        assertMarginIs(0xF4F5FA, "Cobalt Light ground after the phone went Light", in: app, sheet: sheet)
+    }
+
+    func testDarkMode_openSettingsStaysDarkWhenThePhoneGoesLight() {
+        let (app, sheet) = openSettings(mode: "night", phone: .dark)
+        XCUIDevice.shared.appearance = .light
+        // The check below passes on its first look, so give the switch time to land first.
+        Thread.sleep(forTimeInterval: 1)
+        assertMarginIs(0x0B0E2A, "Cobalt Dark ground", in: app, sheet: sheet)
+    }
+
     // MARK: - Helpers
+
+    /// Set the phone's appearance (put back after the test), launch in `mode`, open Settings.
+    private func openSettings(mode: String, phone: XCUIDevice.Appearance) -> (XCUIApplication, XCUIElement) {
+        let before = XCUIDevice.shared.appearance
+        addTeardownBlock { XCUIDevice.shared.appearance = before }
+        XCUIDevice.shared.appearance = phone
+
+        let app = XCUIApplication()
+        app.launchArguments = ["--uitesting", "-appearanceMode", mode]
+        app.launch()
+
+        swipeUpWhenReady(app.descendants(matching: .any).matching(identifier: "angle-tab").firstMatch)
+        let sheet = app.descendants(matching: .any).matching(identifier: "settings-sheet").firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 3), "Settings did not open")
+        return (app, sheet)
+    }
 
     /// Open Settings with a swipe up from the dock's gap (a swipe on a button would also
     /// press it), choose `name`, and close the sheet.
