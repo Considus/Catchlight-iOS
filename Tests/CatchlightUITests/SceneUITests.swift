@@ -155,26 +155,39 @@ extension CoreFlowsUITests {
         report("switched light")
         XCUIDevice.shared.appearance = .dark
         report("switched dark")
-        sheet.swipeDown(velocity: .fast)
-        Thread.sleep(forTimeInterval: 3)
-        print("DIAGRUN dailies, after switching to dark with app running: \(dailies())")
-
-        // Which of these gets a simulator that ignored the switch to apply it?
-        func relaunch(_ step: String) {
-            app.terminate()
-            app.launch()
-            XCTAssertTrue(tab.waitForExistence(timeout: 10))
-            Thread.sleep(forTimeInterval: 3)
-            print("DIAGRUN dailies, \(step): readback=\(XCUIDevice.shared.appearance.rawValue) \(dailies())")
+        // Does the switch a person would use, in the simulator's Settings app, reach the app?
+        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        func flip(_ step: String) {
+            settings.activate()
+            let toggle = settings.switches["Dark Appearance"].firstMatch
+            if !toggle.waitForExistence(timeout: 3) {
+                let developer = settings.staticTexts["Developer"].firstMatch
+                for _ in 0..<10 where !(developer.exists && developer.isHittable) { settings.swipeUp() }
+                developer.tap()
+            }
+            XCTAssertTrue(toggle.waitForExistence(timeout: 10), "DIAGRUN no toggle: \(settings.debugDescription)")
+            let was = toggle.value as? String ?? "?"
+            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+            Thread.sleep(forTimeInterval: 2)
+            print("DIAGRUN \(step): toggle \(was) -> \(toggle.value as? String ?? "?")")
+            app.activate()
+            Thread.sleep(forTimeInterval: 4)
+            print("DIAGRUN \(step): back in app, sheet=\(sheet.exists) dailies \(dailies())")
         }
-        relaunch("relaunched")
-        XCUIDevice.shared.press(.home)
-        Thread.sleep(forTimeInterval: 2)
+        flip("first Settings flip")
+        flip("second Settings flip")
+        flip("third Settings flip")
+
+        // Having used Settings once, does the test's own switch now reach an open sheet?
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(tab.waitForExistence(timeout: 10))
+        swipeUpWhenReady(tab)
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5))
         XCUIDevice.shared.appearance = .light
-        Thread.sleep(forTimeInterval: 2)
+        report("XCUIDevice light after using Settings")
         XCUIDevice.shared.appearance = .dark
-        Thread.sleep(forTimeInterval: 2)
-        relaunch("set light then dark from the home screen")
+        report("XCUIDevice dark after using Settings")
     }
 }
 
