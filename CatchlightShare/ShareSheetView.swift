@@ -88,7 +88,6 @@ struct ShareSheetView: View {
 
     @ViewBuilder
     private var content: some View {
-        let _ = print("WT-PROBE body phase \(phase)")
         switch phase {
         case .loading:
             ProgressView().frame(maxWidth: .infinity).padding(.top, 40)

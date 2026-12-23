@@ -24,7 +24,11 @@ final class WritingToolsOffFieldTests: XCTestCase {
     }
 
     /// Every text input on screen once `view` has settled with at least `expected` of them.
-    private func fields<V: View>(in view: V, expected: Int) -> [Field] {
+    ///
+    /// Keep the wait async. The share sheet builds its note only after loading, and on
+    /// iOS 18.5 a synchronous run-loop spin left the field unbuilt even once the sheet was
+    /// ready. Sleeping between checks finds it.
+    private func fields<V: View>(in view: V, expected: Int) async throws -> [Field] {
         let host = UIHostingController(rootView: view)
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 1200))
         window.rootViewController = host
@@ -44,28 +48,28 @@ final class WritingToolsOffFieldTests: XCTestCase {
         let deadline = Date().addingTimeInterval(5)
         var found: [Field] = []
         repeat {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+            try await Task.sleep(for: .milliseconds(100))
             host.view.layoutIfNeeded()
             found = walk(host.view)
         } while found.count < expected && Date() < deadline
         return found
     }
 
-    func testShareNote_neverOffersWritingTools() {
+    func testShareNote_neverOffersWritingTools() async throws {
         let sheet = ShareSheetView(load: { ["Call the framer back"] },
                                    onSave: { _ in true },
                                    onCancel: {})
-        let found = fields(in: sheet, expected: 1)
+        let found = try await fields(in: sheet, expected: 1)
 
         XCTAssertEqual(found.count, 1, "expected the note field alone")
         XCTAssertEqual(found.first?.behaviour, UIWritingToolsBehavior.none)
     }
 
-    func testPlaceFields_neverOfferWritingTools() {
+    func testPlaceFields_neverOfferWritingTools() async throws {
         // A saved place, so the name field is on screen as well as the search field.
         let place = LocationTrigger(latitude: 51.5, longitude: -0.12, radiusMetres: 150,
                                     triggerOnArrival: true, locationName: "Home")
-        let found = fields(in: ScrollView { LocationEditor(trigger: .constant(place)) }, expected: 2)
+        let found = try await fields(in: ScrollView { LocationEditor(trigger: .constant(place)) }, expected: 2)
 
         XCTAssertEqual(found.map(\.placeholder), ["Search a place or address", "e.g. Home"])
         for field in found {
