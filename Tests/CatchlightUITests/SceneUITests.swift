@@ -114,6 +114,8 @@ final class SceneUITests: XCTestCase {
         tapWhenReady(takeRow(in: app, withLabelStarting: "Buy film for the weekend shoot"))
         let reminder = anyElement(in: app, id: "reminder-button")
         XCTAssertTrue(reminder.waitForExistence(timeout: 5), "No editor toolbar", file: file, line: line)
+        // A new simulator's first keyboard can carry iOS's introduction over the toolbar.
+        dismissKeyboardIntroductionIfPresent()
         let point = CGPoint(x: 4, y: reminder.frame.maxY + 4)
         let e = (Int(expected >> 16 & 0xFF), Int(expected >> 8 & 0xFF), Int(expected & 0xFF))
         let deadline = Date().addingTimeInterval(3)
