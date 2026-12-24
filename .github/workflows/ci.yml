@@ -87,7 +87,7 @@ jobs:
     # and no simulator runtime boot, so this job is cheap.
     name: iOS (Release build)
     # Not in the nightly, which is only the tests. Not for a label other than `full-ui`.
-    if: ${{ !(github.event_name == 'schedule' || inputs.nightly) && (github.event.action != 'labeled' || github.event.label.name == 'full-ui') }}
+    if: false  # THROWAWAY: not needed for the probe
     runs-on: macos-15
     steps:
       - name: Checkout
@@ -163,6 +163,8 @@ jobs:
           # branch protection is updated to match. Change both together.
           # Every event runs both legs.
         destination: ["platform=iOS Simulator,name=iPhone 16,OS=18.5", "platform=iOS Simulator,name=iPhone 16,OS=latest"]
+        # THROWAWAY: one job per appearance, so each stays well inside the time limit.
+        appearance: ["Daylight", "Night"]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -307,26 +309,30 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           DESTINATION: ${{ matrix.destination }}
+          APPEARANCE: ${{ matrix.appearance }}
           FULL_UI: ${{ contains(github.event.pull_request.labels.*.name, 'full-ui') }}
           # xcodebuild passes only TEST_RUNNER_-prefixed variables to the tests, minus the
           # prefix. RefundRequestTests fail, not skip, when StoreKit isn't connected.
           TEST_RUNNER_CI: "true"
         run: |
-          # The core flows: create, edit, shape, Obie, search and settings (CoreFlows), the
-          # tap-count anchors (TwoTapRegression), a sweep of every screen's touch targets
-          # (TouchTarget: onboarding, unlock, Dailies, editor, Settings, paywall, conflict),
-          # the paywall and the read-only lapsed state, and the locked-capture path.
-          UI_SMOKE=(CoreFlowsUITests TwoTapRegressionTests TouchTargetUITests PaywallUITests LapsedReadOnlyUITests LockedCaptureUITests)
+          # THROWAWAY: only the tap-loss probe, one appearance per job.
           SCOPE=()
-          if [ "$EVENT" = "pull_request" ] || [ "$EVENT" = "merge_group" ]; then
-            if [ "$FULL_UI" != "true" ]; then
-              SCOPE=(-only-testing:CatchlightTests)
-              for CLASS in "${UI_SMOKE[@]}"; do SCOPE+=("-only-testing:CatchlightUITests/$CLASS"); done
-            fi
-          fi
-          echo "event=$EVENT destination=$DESTINATION scope=${SCOPE[*]:-all tests}"
+          for NAME in ControlSplashUp MidFade Delay000 Delay025 Delay050 Delay100 Delay150 Delay200; do
+            SCOPE+=("-only-testing:CatchlightUITests/TapLossProbeUITests/test$NAME$APPEARANCE")
+          done
+          echo "event=$EVENT destination=$DESTINATION scope=${SCOPE[*]}"
           xcodebuild test \
             -project Catchlight.xcodeproj \
             -scheme Catchlight \
             -destination "$DESTINATION" \
-            ${SCOPE[@]+"${SCOPE[@]}"}
+            -parallel-testing-enabled NO \
+            -resultBundlePath "$RUNNER_TEMP/probe.xcresult" \
+            "${SCOPE[@]}"
+
+      - name: Upload the result bundle
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: probe-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/probe.xcresult
+          retention-days: 14
