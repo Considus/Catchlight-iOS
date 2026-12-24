@@ -6,8 +6,8 @@
 //  add/edit/delete/toggle operations. Uses @Observable (iOS 17+) — NOT
 //  ObservableObject — per the Phase 6 architecture decision. Talks only to the
 //  CatchlightCore.TakeStore protocol, so it is identical whether the concrete store
-//  is SQLCipher (production) or InMemoryTakeStore (previews / simulator-without-
-//  entitlements).
+//  is EncryptedTakeStore (production) or InMemoryTakeStore (previews, UI tests, and
+//  the placeholder while locked or before onboarding).
 //
 
 import Foundation

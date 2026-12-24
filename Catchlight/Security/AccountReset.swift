@@ -11,10 +11,12 @@
 //  account can never be recovered, and there was no way out. This is the way out.
 //
 //  🚨 WHAT A RESET DESTROYS, and why the export is the only route back. Every key derives
-//  from the master key by HKDF with no wrapping layer (`KeyHierarchy`): the SQLCipher DB key,
-//  the manifest HMAC key, the manifest body key, and the per-item AES-GCM keys. A NEW master
-//  key therefore cannot decrypt anything written under the old one — including everything
-//  already synced to the cloud folder. Reconnecting that folder afterwards recovers NOTHING.
+//  from the master key by HKDF with no wrapping layer (`KeyHierarchy`, `CaptureInbox`): the
+//  per-item AES-GCM keys, the manifest HMAC key, the manifest body key, and the capture inbox
+//  key. The app uses no whole-database key: the local store seals each Take's payload under
+//  that Take's own key (`EncryptedTakeStore`). A NEW master key therefore cannot decrypt
+//  anything written under the old one — including everything already synced to the cloud
+//  folder. Reconnecting that folder afterwards recovers NOTHING.
 //  The plaintext Markdown export is the only thing that survives, which is why the flow
 //  offers it before it will proceed.
 //
