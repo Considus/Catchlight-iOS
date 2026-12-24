@@ -87,7 +87,7 @@ jobs:
     # and no simulator runtime boot, so this job is cheap.
     name: iOS (Release build)
     # Not in the nightly, which is only the tests. Not for a label other than `full-ui`.
-    if: ${{ !(github.event_name == 'schedule' || inputs.nightly) && (github.event.action != 'labeled' || github.event.label.name == 'full-ui') }}
+    if: false   # Throwaway probe branch: save the runner. Never merged.
     runs-on: macos-15
     steps:
       - name: Checkout
@@ -146,6 +146,8 @@ jobs:
     # macOS runner for the default six hours.
     timeout-minutes: 110
     strategy:
+      # Throwaway probe: two parts per iOS version, two runners at a time.
+      max-parallel: 2
       # The deployment floor is iOS 18, so test the FLOOR
       # (iOS 18) and CURRENT (OS=latest) — the iOS 17 legs are dropped. fail-fast
       # off so a failure on one runtime still reports the other.
@@ -163,6 +165,7 @@ jobs:
           # branch protection is updated to match. Change both together.
           # Every event runs both legs.
         destination: ["platform=iOS Simulator,name=iPhone 16,OS=18.5", "platform=iOS Simulator,name=iPhone 16,OS=latest"]
+        part: [1, 2]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -324,9 +327,19 @@ jobs:
               for CLASS in "${UI_SMOKE[@]}"; do SCOPE+=("-only-testing:CatchlightUITests/$CLASS"); done
             fi
           fi
-          echo "event=$EVENT destination=$DESTINATION scope=${SCOPE[*]:-all tests}"
+          # Throwaway probe: only the probe class, with its result bundle kept.
           xcodebuild test \
             -project Catchlight.xcodeproj \
             -scheme Catchlight \
             -destination "$DESTINATION" \
-            ${SCOPE[@]+"${SCOPE[@]}"}
+            -only-testing:CatchlightUITests/MenuTapProbeUITests \
+            -resultBundlePath "$RUNNER_TEMP/probe.xcresult"
+
+      - name: Upload the result bundle
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: menu-probe-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/probe.xcresult
+          retention-days: 14
+          if-no-files-found: ignore

@@ -420,7 +420,10 @@ struct SettingsView: View {
     private var sceneBinding: Binding<CatchlightScene> {
         Binding(
             get: { CatchlightScene(rawValue: sceneRaw) ?? .default },
-            set: { SettingsViewModel.SceneChoice.select($0) }
+            set: {
+                MenuProbe.note("select \($0.name)")   // Throwaway probe. Never merged.
+                SettingsViewModel.SceneChoice.select($0)
+            }
         )
     }
 
