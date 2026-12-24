@@ -118,6 +118,66 @@ final class SceneUITests: XCTestCase {
 
 /// Diagnostic only, never merged: in a class every pull request runs.
 extension CoreFlowsUITests {
+    @MainActor
+    func testProbe_background() {
+        XCUIDevice.shared.appearance = .light
+        let app = XCUIApplication()
+        app.launchArguments = ["--uitesting", "-appearanceMode", "system"]
+        app.launch()
+        let tab = app.buttons["angle-tab"]
+        let sheet = app.descendants(matching: .any)["settings-sheet"]
+        func sample(_ step: String) {
+            Thread.sleep(forTimeInterval: 4)
+            let shot = XCUIScreen.main.screenshot()
+            let image = shot.image
+            let drawn = [0.3, 0.6, 0.9].map { fraction -> String in
+                "\(SceneUITests().pixel(at: CGPoint(x: 4, y: image.size.height * fraction), of: image))"
+            }.joined(separator: " ")
+            print("PROBE \(step): sheet=\(sheet.exists) \(drawn)")
+            let attachment = XCTAttachment(screenshot: shot)
+            attachment.name = step
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+        func away(_ appearance: XCUIDevice.Appearance, _ step: String) {
+            XCUIDevice.shared.press(.home)
+            Thread.sleep(forTimeInterval: 2)
+            XCUIDevice.shared.appearance = appearance
+            Thread.sleep(forTimeInterval: 2)
+            app.activate()
+            sample(step)
+        }
+        XCTAssertTrue(tab.waitForExistence(timeout: 10))
+        sample("1 light at launch")
+        away(.dark, "2 no sheet, back after going dark")
+        away(.light, "3 no sheet, back after going light")
+        swipeUpWhenReady(tab)
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+        away(.dark, "4 sheet was open, back after going dark")
+        func describe(_ step: String) {
+            let texts = app.staticTexts.allElementsBoundByIndex.prefix(8).map(\.label)
+            let buttons = app.buttons.allElementsBoundByIndex.prefix(8).map(\.label)
+            print("PROBE \(step): tabHittable=\(tab.isHittable) sheet=\(sheet.exists) collections=\(app.collectionViews.count) texts=\(texts) buttons=\(buttons)")
+        }
+        describe("4a what is on screen")
+        sample("4b a few seconds later")
+        app.swipeDown(velocity: .fast)
+        sample("4c after swiping down")
+        describe("4d what is on screen")
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(tab.waitForExistence(timeout: 10))
+        sample("5 relaunched with the phone dark")
+        away(.light, "6 back after going light")
+        away(.dark, "7 no sheet since relaunch, back after going dark")
+        away(.light, "8 back after going light")
+        swipeUpWhenReady(tab)
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+        sheet.swipeDown(velocity: .fast)
+        sample("9 sheet opened and swiped away")
+        away(.dark, "10 after swiping it away, back after going dark")
+    }
+
     /// What the phone, the app and the sheet each report.
     func testDiagnostic_appearance() {
         let before = XCUIDevice.shared.appearance
