@@ -16,6 +16,7 @@
 set -euo pipefail
 
 ROOT="${0:A:h:h:h}"
+SITE_CLIPS_DIR="${0:A:h}"
 WORK="$HOME/CatchlightBuild/site-clips-work"
 DEVICE_NAME="${CLIP_DEVICE:-Claude iPhone 17}"
 DRAFT=0; ONLY_CLIP=""; ONLY_APPEARANCE=""; OUT=""; RUNS=1; SCENE=cobalt
@@ -86,7 +87,7 @@ xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --ba
   --cellularMode active --cellularBars 4 --wifiMode active --wifiBars 3 --operatorName ""
 
 # --- build once --------------------------------------------------------------------------
-cd "$ROOT"
+cd "${0:A:h:h:h}"
 xcodegen generate >/dev/null
 DD="$WORK/DerivedData"
 xcodebuild build-for-testing -scheme CatchlightSiteClips -derivedDataPath "$DD" \
@@ -145,8 +146,8 @@ for clip in $CLIPS; do
     # Quality is never lowered past crf 34 to fit: a clip over its ceiling is kept and flagged.
     extra=(--max-crf 34 --ceiling "${CEILING[$clip]}")
     [[ "$clip" == shaping-a-take ]] && extra+=(--focus-tap 1)   # the editor's Iris is its second tap
-    # Repo-root relative: the script has already done cd "$ROOT", and ${0:A:h} would resolve against it.
-    python3 scripts/site-clips/encode.py "$run/raw.mov" "$run/$clip.taps.json" "$OUT" "$stem$suffix$SCENE_SUFFIX" "$look" $extra | tee -a "$RESULTS"
+    # SITE_CLIPS_DIR is set before the cd: after it, ${0:A:h} would resolve a relative $0 against the root.
+    python3 "$SITE_CLIPS_DIR/encode.py" "$run/raw.mov" "$run/$clip.taps.json" "$OUT" "$stem$suffix$SCENE_SUFFIX" "$look" $extra | tee -a "$RESULTS"
    done
   done
 done
