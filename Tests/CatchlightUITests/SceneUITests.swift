@@ -112,15 +112,25 @@ final class SceneUITests: XCTestCase {
         // The check below passes on its first look, so give the switch time to land first.
         Thread.sleep(forTimeInterval: 1)
         assertMarginIs(0x0B0E2A, "Cobalt Dark ground", in: app, sheet: sheet)
+
+        // Night draws Dark whatever the phone does, so the check above cannot tell whether
+        // the switch landed. A System-mode launch, with the phone left as it is, can.
+        app.terminate()
+        let (relaunched, followingSheet) = openSettings(mode: "system")
+        assertMarginIs(0xF4F5FA, "Cobalt Light ground: the phone never went Light",
+                       in: relaunched, sheet: followingSheet)
     }
 
     // MARK: - Helpers
 
     /// Set the phone's appearance (put back after the test), launch in `mode`, open Settings.
-    private func openSettings(mode: String, phone: XCUIDevice.Appearance) -> (XCUIApplication, XCUIElement) {
-        let before = XCUIDevice.shared.appearance
-        addTeardownBlock { XCUIDevice.shared.appearance = before }
-        XCUIDevice.shared.appearance = phone
+    /// With no `phone`, the appearance is left as it is.
+    private func openSettings(mode: String, phone: XCUIDevice.Appearance? = nil) -> (XCUIApplication, XCUIElement) {
+        if let phone {
+            let before = XCUIDevice.shared.appearance
+            addTeardownBlock { XCUIDevice.shared.appearance = before }
+            XCUIDevice.shared.appearance = phone
+        }
 
         let app = XCUIApplication()
         app.launchArguments = ["--uitesting", "-appearanceMode", mode]
