@@ -938,7 +938,7 @@ struct SettingsView: View {
         } header: {
             sectionHeader("System")
         } footer: {
-            sectionFooter("Erases every Take here and creates a new Privacy phrase. Cloud copies become unreadable too. Export first, it is the only way back.")
+            sectionFooter("Erases every Take here and creates a new Privacy phrase. Cloud copies of your Takes become unreadable too. Export first, it is the only way back.")
         }
         .confirmationDialog("Export your Takes?",
                             isPresented: $showStartOverExportOffer,
@@ -947,7 +947,7 @@ struct SettingsView: View {
             Button("Erase. Takes exported", role: .destructive) { showStartOverConfirm = true }
             Button("Cancel", role: .cancel) { }
         } message: {
-            Text("Export Takes now. This is the only way to preserve them. This will make cloud copies unreadable.")
+            Text("Export Takes now. This is the only way to preserve them. This will make cloud copies of your Takes unreadable.")
         }
         .alert("Request a refund", isPresented: Binding(get: { refundMessage != nil },
                                                         set: { if !$0 { refundMessage = nil } })) {
@@ -959,7 +959,7 @@ struct SettingsView: View {
             Button("Cancel", role: .cancel) { }
             Button("Erase everything", role: .destructive) { performStartOver() }
         } message: {
-            Text("This deletes every Take on this device and the Privacy phrase that unlocks them. Takes in your cloud folder will be unreadable. This cannot be undone.")
+            Text("This deletes every Take on this device and the Privacy phrase that unlocks them. Takes in your cloud folder will be unreadable. Files in the Import folder stay readable. This cannot be undone.")
         }
     }
 
