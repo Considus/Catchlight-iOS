@@ -16,6 +16,59 @@
 import SwiftUI
 import CatchlightCore
 
+/// THROWAWAY probe logging, never to be merged. Does nothing unless the UI test passes
+/// `TAP_PROBE_LOG`. Lines are: event, host time, splash on screen, splash fade started, detail.
+@MainActor
+enum TapProbe {
+    static let path = ProcessInfo.processInfo.environment["TAP_PROBE_LOG"]
+    static var splashOnScreen = false
+    static var fadeStarted = false
+
+    static func log(_ event: String, _ detail: String = "") {
+        guard let path else { return }
+        let line = "\(event)\t\(Date().timeIntervalSince1970)\t\(splashOnScreen ? 1 : 0)\t\(fadeStarted ? 1 : 0)\t\(detail)\n"
+        let url = URL(fileURLWithPath: path)
+        if let handle = try? FileHandle(forWritingTo: url) {
+            _ = try? handle.seekToEnd()
+            try? handle.write(contentsOf: Data(line.utf8))
+            try? handle.close()
+        } else {
+            try? Data(line.utf8).write(to: url)
+        }
+    }
+
+    /// Logs every touch that reaches the window, without taking it from anything.
+    static func watchTouches() {
+        guard path != nil else { return }
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows { window.addGestureRecognizer(TouchLogger()) }
+        }
+        log("watching")
+    }
+
+    private final class TouchLogger: UIGestureRecognizer {
+        init() {
+            super.init(target: nil, action: nil)
+            cancelsTouchesInView = false
+            delaysTouchesBegan = false
+            delaysTouchesEnded = false
+        }
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+            if let p = touches.first?.location(in: nil) { TapProbe.log("touch-began", "\(Int(p.x)),\(Int(p.y))") }
+        }
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+            TapProbe.log("touch-ended")
+            state = .failed
+        }
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+            TapProbe.log("touch-cancelled")
+            state = .failed
+        }
+        override func canPrevent(_ other: UIGestureRecognizer) -> Bool { false }
+        override func canBePrevented(by other: UIGestureRecognizer) -> Bool { false }
+    }
+}
+
 struct RootView: View {
     @Environment(AppModel.self) private var app
     @Environment(UIState.self) private var ui
@@ -127,6 +180,8 @@ struct RootView: View {
                 WelcomeContent(mode: .splash)
                     .transition(.opacity)
                     .zIndex(100)   // above content + overlays while it holds
+                    .onAppear { TapProbe.splashOnScreen = true; TapProbe.log("splash-appeared") }
+                    .onDisappear { TapProbe.splashOnScreen = false; TapProbe.log("splash-gone") }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -154,6 +209,7 @@ struct RootView: View {
             // Hold the launch-screen branding, independently per destination (owner
             // 2026-06-18): longer into onboarding (read the tagline), shorter into the
             // onboarded app (returning user). `needsOnboarding` is settled by now.
+            TapProbe.watchTouches()
             let hold = app.needsOnboarding ? Self.splashHoldOnboarding : Self.splashHoldOnboarded
             try? await Task.sleep(nanoseconds: UInt64(hold * 1_000_000_000))
             // Keep the splash as the BACKDROP through the unlock so the happy path
@@ -162,6 +218,8 @@ struct RootView: View {
             // revealed only if the user cancels (lockState becomes `.failed` behind
             // the splash, so the crossfade lands on LockView's "Try Again").
             if app.lockState == .locked && !capturePending { await app.attemptUnlock() }
+            TapProbe.fadeStarted = true
+            TapProbe.log("fade-start")
             withAnimation(.easeInOut(duration: 0.5)) { showSplash = false }
         }
         .onChange(of: scenePhase) { _, phase in

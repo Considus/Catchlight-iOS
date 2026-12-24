@@ -393,7 +393,7 @@ private struct WelcomeStep: View {
 
     var body: some View {
         WelcomeContent(mode: .welcome, onPrimary: { vm.beginStorageChoice() },
-                       onSecondary: { vm.beginRestore() })
+                       onSecondary: { TapProbe.log("action"); vm.beginRestore() })
     }
 }
 
