@@ -6,10 +6,10 @@
 //  models, and decides onboarding vs. main app. Built once by Wiring at launch and
 //  injected into the environment. @Observable (iOS 17+).
 //
-//  It does NOT construct the SQLCipher store itself — that requires the Keychain
-//  master key, which only exists after onboarding. The store is supplied (post-
-//  onboarding) by Wiring, so AppModel stays free of platform crypto wiring and is
-//  trivially previewable with an InMemoryTakeStore.
+//  It does NOT construct the production store (EncryptedTakeStore) itself. That
+//  needs keys derived from the master key, which only exists after onboarding.
+//  Wiring passes in an InMemoryTakeStore to start with, plus a closure that opens
+//  the real store from the keys, so AppModel is trivially previewable.
 //
 
 import SwiftUI
@@ -595,7 +595,7 @@ final class AppModel {
         }
         session.adopt(keys)
         guard let store = makeStoreFromKeys(keys) else {
-            // Auth succeeded but the encrypted DB couldn't open (corrupt / I/O).
+            // Auth succeeded but the store couldn't open (corrupt / I/O).
             // Distinct from cancel — retrying auth won't help. Surface via the
             // existing strip too, but stay locked (no writable fallback).
             reportSyncNotice(.libraryNotSaving)
