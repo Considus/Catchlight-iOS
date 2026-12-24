@@ -24,7 +24,7 @@ xcodegen generate      # produces Catchlight.xcodeproj
 ## Pull requests
 
 - Every PR has to pass `xcodebuild test` with no regressions.
-- No analytics, no telemetry, nothing transmitted off the device. Ever.
+- No analytics, no telemetry, nothing sent to us. Ever. And don't add any new way for data to leave the device, or send more by the ways it already does. What the app already sends is set out in the non-negotiables in `README.md`.
 - `kSecAttrSynchronizable: false` on every Keychain item, and that one is not up for discussion.
 - Follow the code style that is already there.
 - No third-party dependencies without talking about it first.
