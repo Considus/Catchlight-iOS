@@ -11,8 +11,9 @@
 #   --device picks the simulator by name (default "Claude iPhone 17", or $CLIP_DEVICE).
 #
 # Needs xcodegen, ffmpeg (libx264) and cwebp. Uses the simulator "Claude iPhone 17" (created if
-# missing, never deleted, shut down at the end). Debug build only: the demo Takes and the flows
-# are compiled out of Release. See scripts/site-clips/README.md.
+# missing, never deleted), which must already be booted: this script boots nothing, and shuts it
+# down at the end. Debug build only: the demo Takes and the flows are compiled out of Release.
+# See scripts/site-clips/README.md.
 set -euo pipefail
 
 ROOT="${0:A:h:h:h}"
@@ -55,20 +56,26 @@ if [[ $DRAFT == 0 && -n "$(git -C "$ROOT" status --porcelain -- Catchlight Tests
 fi
 
 for tool in xcodegen ffmpeg cwebp xcrun; do whence -p "$tool" >/dev/null || { echo "missing $tool" >&2; exit 1; }; done
-# RECORDED.txt marks a finished take, so one left by an earlier take in this folder is moved aside.
-if [[ -f "$OUT/RECORDED.txt" ]]; then mv -f "$OUT/RECORDED.txt" "$OUT/RECORDED.previous.txt"; fi
 
 # --- the simulator -----------------------------------------------------------------------
-UDID="$(xcrun simctl list devices available | grep -F "    $DEVICE_NAME (" | head -1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/' || true)"
-if [[ -z "$UDID" && "Claude iPhone 17" != "$DEVICE_NAME" ]]; then
-  # Only the default simulator is created here: another name made as a plain iPhone 17 would be mislabelled.
-  echo "no available simulator named $DEVICE_NAME" >&2; exit 1
-fi
+# This script never boots a simulator: whoever runs it does, so that a machine allowing one
+# simulator at a time can make them wait their turn first.
+UDID="$(xcrun simctl list devices booted | grep -F "    $DEVICE_NAME (" | head -1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/' || true)"
 if [[ -z "$UDID" ]]; then
-  RUNTIME="$(xcrun simctl list runtimes available | grep -E '^iOS' | tail -1 | sed -E 's/.* - //')"
-  UDID="$(xcrun simctl create "$DEVICE_NAME" com.apple.CoreSimulator.SimDeviceType.iPhone-17 "$RUNTIME")"
-  echo "created $DEVICE_NAME $UDID"
+  UDID="$(xcrun simctl list devices available | grep -F "    $DEVICE_NAME (" | head -1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/' || true)"
+  if [[ -z "$UDID" && "Claude iPhone 17" != "$DEVICE_NAME" ]]; then
+    # Only the default simulator is created here: another name made as a plain iPhone 17 would be mislabelled.
+    echo "no available simulator named $DEVICE_NAME" >&2; exit 1
+  fi
+  if [[ -z "$UDID" ]]; then
+    RUNTIME="$(xcrun simctl list runtimes available | grep -E '^iOS' | tail -1 | sed -E 's/.* - //')"
+    UDID="$(xcrun simctl create "$DEVICE_NAME" com.apple.CoreSimulator.SimDeviceType.iPhone-17 "$RUNTIME")"
+    echo "created $DEVICE_NAME $UDID"
+  fi
+  echo "$DEVICE_NAME is not booted. Boot it, then run this again: xcrun simctl boot $UDID" >&2; exit 1
 fi
+# RECORDED.txt marks a finished take, so one left by an earlier take in this folder is moved aside.
+if [[ -f "$OUT/RECORDED.txt" ]]; then mv -f "$OUT/RECORDED.txt" "$OUT/RECORDED.previous.txt"; fi
 # Read before the cd below: the note at the end names them.
 DEVICE_LABEL="$(xcrun simctl list devices | grep -F "$UDID" | head -1 | sed -E -e 's/^ +//' -e 's/ \(.*//' || true)"
 IOS_VERSION="$(xcrun simctl list runtimes | grep -E '^iOS' | tail -1 | sed -E 's/iOS ([0-9.]+).*/\1/' || true)"
@@ -79,8 +86,8 @@ cleanup() {
   xcrun simctl shutdown "$UDID" 2>/dev/null || true
 }
 trap cleanup EXIT
-xcrun simctl boot "$UDID" 2>/dev/null || true
-xcrun simctl bootstatus "$UDID" -b >/dev/null
+# Waits for a boot still under way. Without -b it boots nothing.
+xcrun simctl bootstatus "$UDID" >/dev/null
 # Never show the one-time "slide to type" introduction over the keyboard (CI does the same).
 xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
 xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 \
@@ -128,7 +135,7 @@ for clip in $CLIPS; do
     (
       export TEST_RUNNER_CLIP_OUT_DIR="$run" TEST_RUNNER_CLIP_APPEARANCE="$look" TEST_RUNNER_CLIP_SCENE="$SCENE"
       xcodebuild test-without-building -xctestrun "$XCTESTRUN" \
-        -destination "platform=iOS Simulator,id=$UDID" \
+        -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO \
         -only-testing:"CatchlightSiteClips/SiteClipFlows/${TESTS[$clip]}" >"$run/test.log" 2>&1
     ) &
     TEST_PID=$!
