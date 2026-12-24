@@ -260,6 +260,17 @@ jobs:
           xcrun simctl bootstatus "$UDID" -b | tail -1
           xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
           echo "DidShowContinuousPathIntroduction = $(xcrun simctl spawn "$UDID" defaults read com.apple.keyboard.preferences DidShowContinuousPathIntroduction)"
+          # A fresh simulator on these runners can report Dark and still draw Light in every app,
+          # which fails any test that switches the phone's appearance. One switch followed by a
+          # restart fixes it; either alone does not (measured 2026-12-24, iOS 18.5 and 26.2).
+          # The simulator is left Light and booted.
+          xcrun simctl ui "$UDID" appearance dark
+          sleep 10
+          xcrun simctl ui "$UDID" appearance light
+          sleep 10
+          xcrun simctl shutdown "$UDID"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b | tail -1
 
       - name: xcodebuild test
         # NOTE (2026-06-10): do NOT pass CODE_SIGNING_ALLOWED=NO. Simulator
