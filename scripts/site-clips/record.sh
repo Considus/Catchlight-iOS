@@ -10,9 +10,9 @@
 #   --scene names the files <clip>-<look>.<scene>.*; Cobalt keeps the plain <clip>-<look>.* names.
 #   --device picks the simulator by name (default "Claude iPhone 17", or $CLIP_DEVICE).
 #
-# Needs xcodegen, ffmpeg (libx264) and cwebp. Uses the simulator "Claude iPhone 17" (created if
-# missing, never deleted), which must already be booted: this script boots nothing, and shuts it
-# down at the end. Debug build only: the demo Takes and the flows are compiled out of Release.
+# Needs xcodegen, ffmpeg (libx264) and cwebp. Uses the simulator "Claude iPhone 17", which must
+# already be booted: this script creates and boots nothing, and shuts it down at the end.
+# Debug build only: the demo Takes and the flows are compiled out of Release.
 # See scripts/site-clips/README.md.
 set -euo pipefail
 
@@ -63,14 +63,14 @@ for tool in xcodegen ffmpeg cwebp xcrun; do whence -p "$tool" >/dev/null || { ec
 UDID="$(xcrun simctl list devices booted | grep -F "    $DEVICE_NAME (" | head -1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/' || true)"
 if [[ -z "$UDID" ]]; then
   UDID="$(xcrun simctl list devices available | grep -F "    $DEVICE_NAME (" | head -1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/' || true)"
-  if [[ -z "$UDID" && "Claude iPhone 17" != "$DEVICE_NAME" ]]; then
-    # Only the default simulator is created here: another name made as a plain iPhone 17 would be mislabelled.
-    echo "no available simulator named $DEVICE_NAME" >&2; exit 1
-  fi
   if [[ -z "$UDID" ]]; then
-    RUNTIME="$(xcrun simctl list runtimes available | grep -E '^iOS' | tail -1 | sed -E 's/.* - //')"
-    UDID="$(xcrun simctl create "$DEVICE_NAME" com.apple.CoreSimulator.SimDeviceType.iPhone-17 "$RUNTIME")"
-    echo "created $DEVICE_NAME $UDID"
+    echo "no available simulator named $DEVICE_NAME" >&2
+    # Only the default has a known type: another name made as a plain iPhone 17 would be mislabelled.
+    if [[ "Claude iPhone 17" == "$DEVICE_NAME" ]]; then
+      RUNTIME="$(xcrun simctl list runtimes available | grep -E '^iOS' | tail -1 | sed -E 's/.* - //')"
+      echo "Create it, then run this again: xcrun simctl create \"$DEVICE_NAME\" com.apple.CoreSimulator.SimDeviceType.iPhone-17 $RUNTIME" >&2
+    fi
+    exit 1
   fi
   echo "$DEVICE_NAME is not booted. Boot it, then run this again: xcrun simctl boot $UDID" >&2; exit 1
 fi

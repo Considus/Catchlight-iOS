@@ -19,6 +19,9 @@ HELD = "22222222-2222-2222-2222-222222222222"
 XCRUN = f"""#!/bin/sh
 echo "xcrun $*" >> "$STUB_LOG"
 case "$*" in
+  "simctl list devices"*) [ -n "${{NONE:-}}" ] && exit 0 ;;
+esac
+case "$*" in
   "simctl list devices booted"*)
     if [ -n "${{BOOTED:-}}" ]; then echo "    Claude iPhone 17 ({HELD}) (Booted)"; fi ;;
   "simctl list devices"*)
@@ -77,6 +80,12 @@ class RecordsOnABootedSimulator(unittest.TestCase):
         self.assertEqual(self.boots(), [])
         self.assertEqual([c for c in self.calls() if "shutdown" in c or c.startswith("xcodebuild")], [])
         self.assertEqual((self.out / "RECORDED.txt").read_text(), "earlier take\n")
+
+    def test_a_missing_simulator_is_not_created(self):
+        result = self.take(NONE="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('xcrun simctl create "Claude iPhone 17"', result.stderr)
+        self.assertEqual([c for c in self.calls() if c.startswith("xcrun simctl create")], [])
 
     def test_it_uses_the_booted_one_of_two_with_the_name_and_shuts_it_down(self):
         self.take(BOOTED="Booted")

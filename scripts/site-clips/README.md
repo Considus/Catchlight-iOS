@@ -39,8 +39,8 @@ dot (at most 30 KB) and a contact sheet, with `RECORDED.txt` naming the app comm
   twice: a scouting pass finds where each tap lands (and fails if a step can't be reached), then a
   recorded pass relaunches and taps those points on a schedule, so the pacing is the flow's, not the
   runner's lookups.
-- **Recording:** `simctl io recordVideo` on "Claude iPhone 17" (created if missing, never deleted,
-  already booted by you, shut down at the end) with the status bar fixed at 9:41. The flow says when the app is up, the
+- **Recording:** `simctl io recordVideo` on "Claude iPhone 17" (created and booted by you, never deleted,
+  shut down at the end) with the status bar fixed at 9:41. The flow says when the app is up, the
   script starts the recorder, then the flow starts.
 - **Tap dot:** drawn by `encode.py` at encode time from the logged tap places. Each tap's time is
   where the screen first reacts to it. Size, colour and pulse are the constants at the top of
