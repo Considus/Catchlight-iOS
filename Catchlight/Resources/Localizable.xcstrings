@@ -26732,114 +26732,114 @@
         }
       }
     },
-    "Erases every Take here and creates a new Privacy phrase. Cloud copies become unreadable too. Export first, it is the only way back." : {
+    "Erases every Take here and creates a new Privacy phrase. Cloud copies of your Takes become unreadable too. Export first, it is the only way back." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Löscht jeden Take hier und erstellt eine neue Datenschutz-Phrase. Cloud-Kopien werden ebenfalls unlesbar. Exportiere zuerst, das ist die einzige Möglichkeit der Wiederherstellung."
+            "value" : "Löscht jeden Take hier und erstellt eine neue Datenschutz-Phrase. Cloud-Kopien deiner Takes werden ebenfalls unlesbar. Exportiere zuerst, das ist die einzige Möglichkeit der Wiederherstellung."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Supprime tous les Takes ici et crée une nouvelle phrase de confidentialité. Les copies cloud deviennent illisibles. Exportez d’abord, c’est le seul moyen de les récupérer."
+            "value" : "Supprime tous les Takes ici et crée une nouvelle phrase de confidentialité. Les copies cloud de vos Takes deviennent illisibles. Exportez d’abord, c’est le seul moyen de les récupérer."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Borra todos los Takes de aquí y crea una nueva frase de privacidad. Las copias en la nube también quedarán ilegibles. Exporta primero, es la única forma de recuperarlos."
+            "value" : "Borra todos los Takes de aquí y crea una nueva frase de privacidad. Las copias en la nube de tus Takes también quedarán ilegibles. Exporta primero, es la única forma de recuperarlos."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cancella ogni Take presente su questo dispositivo e crea una nuova frase di riservatezza. Anche le copie nel cloud diventeranno illeggibili. Esporta prima i dati, è l'unico modo per recuperarli."
+            "value" : "Cancella ogni Take presente su questo dispositivo e crea una nuova frase di riservatezza. Anche le copie nel cloud dei tuoi Take diventeranno illeggibili. Esporta prima i dati, è l'unico modo per recuperarli."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Apaga todos os Takes aqui e cria uma nova frase de Privacidade. Cópias na nuvem também se tornam ilegíveis. Exporte primeiro, essa é a única forma de recuperá-los."
+            "value" : "Apaga todos os Takes aqui e cria uma nova frase de Privacidade. As cópias dos seus Takes na nuvem também se tornam ilegíveis. Exporte primeiro, essa é a única forma de recuperá-los."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hiermee worden alle Takes op dit apparaat gewist en wordt een nieuwe privacyzin aangemaakt. Ook cloudkopieën worden onleesbaar. Exporteer ze eerst; dat is de enige manier om ze te behouden."
+            "value" : "Hiermee worden alle Takes op dit apparaat gewist en wordt een nieuwe privacyzin aangemaakt. Ook cloudkopieën van je Takes worden onleesbaar. Exporteer ze eerst; dat is de enige manier om ze te behouden."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Apaga todos os Takes aqui e cria uma nova frase de privacidade. As cópias na nuvem também ficarão ilegíveis. Exporte primeiro; é a única forma de recuperar."
+            "value" : "Apaga todos os Takes aqui e cria uma nova frase de privacidade. As cópias dos seus Takes na nuvem também ficarão ilegíveis. Exporte primeiro; é a única forma de recuperar."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wymazuje każdy Take na tym urządzeniu i tworzy nową frazę prywatności. Kopie w chmurze także staną się nieczytelne. Najpierw wyeksportuj – to jedyna droga powrotu."
+            "value" : "Wymazuje każdy Take na tym urządzeniu i tworzy nową frazę prywatności. Kopie Twoich Takes w chmurze także staną się nieczytelne. Najpierw wyeksportuj – to jedyna droga powrotu."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Raderar alla Takes här och skapar en ny integritetsfras. Även molnkopiorna blir oläsbara. Exportera först – det är enda sättet att få tillbaka dem."
+            "value" : "Raderar alla Takes här och skapar en ny integritetsfras. Även molnkopiorna av dina Takes blir oläsbara. Exportera först – det är enda sättet att få tillbaka dem."
           }
         },
         "da" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sletter alle Takes her og opretter en ny privatfrase. Kopier i skyen bliver også ulæselige. Eksportér først – det er den eneste måde at gendanne dem på."
+            "value" : "Sletter alle Takes her og opretter en ny privatfrase. Kopier i skyen af dine Takes bliver også ulæselige. Eksportér først – det er den eneste måde at gendanne dem på."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sletter alle Take-er her og oppretter en ny personvernfrase. Kopier i skyen blir også uleselige. Eksporter først – det er den eneste måten å få dem tilbake på."
+            "value" : "Sletter alle Take-er her og oppretter en ny personvernfrase. Kopier av Take-ene dine i skyen blir også uleselige. Eksporter først – det er den eneste måten å få dem tilbake på."
           }
         },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tyhjentää kaikki tämän laitteen Taket ja luo uuden yksityisyyslauseen. Myös pilvessä olevat kopiot muuttuvat lukukelvottomiksi. Vie Taket ensin – se on ainoa tapa palauttaa ne."
+            "value" : "Tyhjentää kaikki tämän laitteen Taket ja luo uuden yksityisyyslauseen. Myös Takejen pilvikopiot muuttuvat lukukelvottomiksi. Vie Taket ensin – se on ainoa tapa palauttaa ne."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Buradaki tüm Take'leri siler ve yeni bir Gizlilik ifadesi oluşturur. Buluttaki kopyalar da okunamaz hale gelir. Önce dışa aktarın, geri dönüşün tek yolu budur."
+            "value" : "Buradaki tüm Take'leri siler ve yeni bir Gizlilik ifadesi oluşturur. Take'lerinizin buluttaki kopyaları da okunamaz hale gelir. Önce dışa aktarın, geri dönüşün tek yolu budur."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ここにあるすべてのTakeを消去し、新しいプライバシーフレーズを作成します。クラウド上のコピーも読めなくなります。先に書き出してください。元に戻す方法はそれしかありません。"
+            "value" : "ここにあるすべてのTakeを消去し、新しいプライバシーフレーズを作成します。クラウド上のTakeのコピーも読めなくなります。先に書き出してください。元に戻す方法はそれしかありません。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이 기기의 모든 Take를 지우고 새 개인정보 보호 문구를 만듭니다. 클라우드 사본도 읽을 수 없게 됩니다. 먼저 내보내세요. 되돌릴 수 있는 유일한 방법입니다."
+            "value" : "이 기기의 모든 Take를 지우고 새 개인정보 보호 문구를 만듭니다. Take의 클라우드 사본도 읽을 수 없게 됩니다. 먼저 내보내세요. 되돌릴 수 있는 유일한 방법입니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "抹除此处的所有 Take 并创建新的隐私短语。云端副本也将无法读取。请先导出，这是唯一的恢复方式。"
+            "value" : "抹除此处的所有 Take 并创建新的隐私短语。你的 Take 的云端副本也将无法读取。请先导出，这是唯一的恢复方式。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "清除此處的每則 Take 並建立新的隱私密語。雲端副本也會變得無法讀取。請先匯出；這是唯一的復原方式。"
+            "value" : "清除此處的每則 Take 並建立新的隱私密語。你的 Take 的雲端副本也會變得無法讀取。請先匯出；這是唯一的復原方式。"
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ลบทุก Take ที่นี่และสร้างวลีความเป็นส่วนตัวใหม่ สำเนาบนคลาวด์จะไม่อ่านได้เช่นกัน ส่งออกก่อนเสมอ นี่เป็นวิธีเดียวที่จะกู้คืนได้"
+            "value" : "ลบทุก Take ที่นี่และสร้างวลีความเป็นส่วนตัวใหม่ สำเนาบนคลาวด์ของ Take ของคุณจะไม่อ่านได้เช่นกัน ส่งออกก่อนเสมอ นี่เป็นวิธีเดียวที่จะกู้คืนได้"
           }
         }
       }
@@ -28748,114 +28748,114 @@
         }
       }
     },
-    "Export Takes now. This is the only way to preserve them. This will make cloud copies unreadable." : {
+    "Export Takes now. This is the only way to preserve them. This will make cloud copies of your Takes unreadable." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Exportiere Takes jetzt. Das ist die einzige Möglichkeit, sie zu bewahren. Dadurch werden Cloud-Kopien unlesbar."
+            "value" : "Exportiere Takes jetzt. Das ist die einzige Möglichkeit, sie zu bewahren. Dadurch werden Cloud-Kopien deiner Takes unlesbar."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Exportez vos Takes maintenant. C’est le seul moyen de les conserver. Cela rendra les copies cloud illisibles."
+            "value" : "Exportez vos Takes maintenant. C’est le seul moyen de les conserver. Cela rendra les copies cloud de vos Takes illisibles."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Exporta los Takes ahora. Esta es la única forma de conservarlos. Esto hará que las copias en la nube queden ilegibles."
+            "value" : "Exporta los Takes ahora. Esta es la única forma de conservarlos. Esto hará que las copias en la nube de tus Takes queden ilegibles."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Esporta i Take ora. È l'unico modo per conservarli. Questo renderà illeggibili le copie nel cloud."
+            "value" : "Esporta i Take ora. È l'unico modo per conservarli. Questo renderà illeggibili le copie nel cloud dei tuoi Take."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Exporte seus Takes agora. Essa é a única forma de preservá-los. Isso tornará as cópias na nuvem ilegíveis."
+            "value" : "Exporte seus Takes agora. Essa é a única forma de preservá-los. Isso tornará as cópias dos seus Takes na nuvem ilegíveis."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Exporteer je Takes nu. Dit is de enige manier om ze te bewaren. Hierdoor worden cloudkopieën onleesbaar."
+            "value" : "Exporteer je Takes nu. Dit is de enige manier om ze te bewaren. Hierdoor worden cloudkopieën van je Takes onleesbaar."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Exporte os Takes agora. Esta é a única forma de os preservar. Isto tornará as cópias na nuvem ilegíveis."
+            "value" : "Exporte os Takes agora. Esta é a única forma de os preservar. Isto tornará as cópias dos seus Takes na nuvem ilegíveis."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wyeksportuj Takes teraz. To jedyny sposób, aby je zachować. Kopie w chmurze staną się nieczytelne."
+            "value" : "Wyeksportuj Takes teraz. To jedyny sposób, aby je zachować. Kopie Twoich Takes w chmurze staną się nieczytelne."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Exportera Takes nu. Det här är enda sättet att bevara dem. Molnkopiorna blir oläsbara."
+            "value" : "Exportera Takes nu. Det här är enda sättet att bevara dem. Molnkopiorna av dina Takes blir oläsbara."
           }
         },
         "da" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eksportér Takes nu. Dette er den eneste måde at bevare dem på. Dette vil gøre kopier i skyen ulæselige."
+            "value" : "Eksportér Takes nu. Dette er den eneste måde at bevare dem på. Dette vil gøre kopier i skyen af dine Takes ulæselige."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eksporter Take-ene nå. Dette er den eneste måten å ta vare på dem på. Da blir kopiene i skyen uleselige."
+            "value" : "Eksporter Take-ene nå. Dette er den eneste måten å ta vare på dem på. Da blir kopiene av Take-ene dine i skyen uleselige."
           }
         },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vie Taket nyt. Tämä on ainoa tapa säilyttää ne. Tämä tekee pilvessä olevista kopioista lukukelvottomia."
+            "value" : "Vie Taket nyt. Tämä on ainoa tapa säilyttää ne. Tämä tekee Takejen pilvikopioista lukukelvottomia."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Take'leri şimdi dışa aktarın. Onları korumanın tek yolu budur. Bu işlem bulut kopyalarını okunamaz hale getirecektir."
+            "value" : "Take'leri şimdi dışa aktarın. Onları korumanın tek yolu budur. Bu işlem Take'lerinizin bulut kopyalarını okunamaz hale getirecektir."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "今すぐTakeを書き出してください。Takeを残すにはこれしか方法がありません。この操作により、クラウド上のコピーは読めなくなります。"
+            "value" : "今すぐTakeを書き出してください。Takeを残すにはこれしか方法がありません。この操作により、クラウド上のTakeのコピーは読めなくなります。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "지금 Take를 내보내세요. 보존할 수 있는 유일한 방법입니다. 이렇게 하면 클라우드 사본을 읽을 수 없게 됩니다."
+            "value" : "지금 Take를 내보내세요. 보존할 수 있는 유일한 방법입니다. 이렇게 하면 Take의 클라우드 사본을 읽을 수 없게 됩니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "立即导出 Takes。这是保留它们的唯一方法。此操作会使云端副本无法读取。"
+            "value" : "立即导出 Takes。这是保留它们的唯一方法。此操作会使你的 Take 的云端副本无法读取。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "立即匯出 Takes。這是保留它們的唯一方式。這麼做會使雲端副本無法讀取。"
+            "value" : "立即匯出 Takes。這是保留它們的唯一方式。這麼做會使你的 Take 的雲端副本無法讀取。"
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ส่งออก Take ตอนนี้ นี่เป็นวิธีเดียวในการเก็บรักษาไว้ การทำเช่นนี้จะทำให้สำเนาบนคลาวด์ไม่สามารถอ่านได้"
+            "value" : "ส่งออก Take ตอนนี้ นี่เป็นวิธีเดียวในการเก็บรักษาไว้ การทำเช่นนี้จะทำให้สำเนาบนคลาวด์ของ Take ของคุณไม่สามารถอ่านได้"
           }
         }
       }
@@ -59166,114 +59166,114 @@
         }
       }
     },
-    "This deletes every Take on this device and the Privacy phrase that unlocks them. Takes in your cloud folder will be unreadable. This cannot be undone." : {
+    "This deletes every Take on this device and the Privacy phrase that unlocks them. Takes in your cloud folder will be unreadable. Files in the Import folder stay readable. This cannot be undone." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dadurch werden alle Takes auf diesem Gerät und die Datenschutz-Phrase, mit der sie entsperrt werden, gelöscht. Takes in deinem Cloud-Ordner sind dann nicht mehr lesbar. Das kann nicht rückgängig gemacht werden."
+            "value" : "Dadurch werden alle Takes auf diesem Gerät und die Datenschutz-Phrase, mit der sie entsperrt werden, gelöscht. Takes in deinem Cloud-Ordner sind dann nicht mehr lesbar. Dateien im Import-Ordner bleiben lesbar. Das kann nicht rückgängig gemacht werden."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cela supprime tous les Takes sur cet appareil ainsi que la phrase de confidentialité qui les déverrouille. Les Takes dans votre dossier cloud seront illisibles. Cette action est irréversible."
+            "value" : "Cela supprime tous les Takes sur cet appareil ainsi que la phrase de confidentialité qui les déverrouille. Les Takes dans votre dossier cloud seront illisibles. Les fichiers du dossier Import restent lisibles. Cette action est irréversible."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Esto eliminará todos los Takes de este dispositivo y la frase de privacidad que los desbloquea. Los Takes de tu carpeta de la nube dejarán de ser legibles. Esto no se puede deshacer."
+            "value" : "Esto eliminará todos los Takes de este dispositivo y la frase de privacidad que los desbloquea. Los Takes de tu carpeta de la nube dejarán de ser legibles. Los archivos de la carpeta Import seguirán siendo legibles. Esto no se puede deshacer."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Questa operazione elimina tutti i Take su questo dispositivo e la frase Privacy che li sblocca. I Take nella cartella cloud non saranno leggibili. Non è possibile annullare questa operazione."
+            "value" : "Questa operazione elimina tutti i Take su questo dispositivo e la frase Privacy che li sblocca. I Take nella cartella cloud non saranno leggibili. I file nella cartella Import restano leggibili. Non è possibile annullare questa operazione."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Isso exclui todos os Takes neste dispositivo e a Frase de privacidade que os desbloqueia. Os Takes na sua pasta na nuvem não poderão ser lidos. Isso não pode ser desfeito."
+            "value" : "Isso exclui todos os Takes neste dispositivo e a Frase de privacidade que os desbloqueia. Os Takes na sua pasta na nuvem não poderão ser lidos. Os arquivos na pasta Import continuam legíveis. Isso não pode ser desfeito."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hiermee verwijder je alle Takes op dit apparaat en de privacyzin waarmee je ze ontgrendelt. Takes in je cloudmap worden onleesbaar. Dit kan niet ongedaan worden gemaakt."
+            "value" : "Hiermee verwijder je alle Takes op dit apparaat en de privacyzin waarmee je ze ontgrendelt. Takes in je cloudmap worden onleesbaar. Bestanden in de map Import blijven leesbaar. Dit kan niet ongedaan worden gemaakt."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Isto elimina todos os Takes neste dispositivo e a frase de privacidade que os desbloqueia. Os Takes na sua pasta na nuvem ficarão ilegíveis. Esta ação não pode ser desfeita."
+            "value" : "Isto elimina todos os Takes neste dispositivo e a frase de privacidade que os desbloqueia. Os Takes na sua pasta na nuvem ficarão ilegíveis. Os ficheiros na pasta Import continuam legíveis. Esta ação não pode ser desfeita."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Spowoduje to usunięcie każdego Take na tym urządzeniu oraz frazy prywatności, która je odblokowuje. Takes w Twoim folderze w chmurze staną się nieczytelne. Tej czynności nie można cofnąć."
+            "value" : "Spowoduje to usunięcie każdego Take na tym urządzeniu oraz frazy prywatności, która je odblokowuje. Takes w Twoim folderze w chmurze staną się nieczytelne. Pliki w folderze Import pozostaną czytelne. Tej czynności nie można cofnąć."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Det här raderar alla Takes på den här enheten och integritetsfrasen som låser upp dem. Takes i din molnmapp blir oläsbara. Det går inte att ångra."
+            "value" : "Det här raderar alla Takes på den här enheten och integritetsfrasen som låser upp dem. Takes i din molnmapp blir oläsbara. Filer i mappen Import går fortfarande att läsa. Det går inte att ångra."
           }
         },
         "da" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dette sletter alle Takes på denne enhed og den privatfrase, der låser dem op. Takes i din skymappe bliver ulæselige. Dette kan ikke fortrydes."
+            "value" : "Dette sletter alle Takes på denne enhed og den privatfrase, der låser dem op. Takes i din skymappe bliver ulæselige. Filer i Import-mappen kan stadig læses. Dette kan ikke fortrydes."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dette sletter alle Take-er på denne enheten og personvernfrasen som låser dem opp. Take-ene i skymappen din blir uleselige. Dette kan ikke angres."
+            "value" : "Dette sletter alle Take-er på denne enheten og personvernfrasen som låser dem opp. Take-ene i skymappen din blir uleselige. Filer i Import-mappen kan fortsatt leses. Dette kan ikke angres."
           }
         },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tämä poistaa jokaisen Take:n tältä laitteelta sekä niiden lukituksen avaavan tietosuojalauseen. Pilvikansiossasi olevia Takeja ei voi lukea. Tätä ei voi peruuttaa."
+            "value" : "Tämä poistaa jokaisen Take:n tältä laitteelta sekä niiden lukituksen avaavan tietosuojalauseen. Pilvikansiossasi olevia Takeja ei voi lukea. Import-kansion tiedostot pysyvät luettavina. Tätä ei voi peruuttaa."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu işlem, bu cihazdaki tüm Take'leri ve bunların kilidini açan Gizlilik ifadesini siler. Bulut klasörünüzdeki Take'ler okunamaz hale gelir. Bu işlem geri alınamaz."
+            "value" : "Bu işlem, bu cihazdaki tüm Take'leri ve bunların kilidini açan Gizlilik ifadesini siler. Bulut klasörünüzdeki Take'ler okunamaz hale gelir. Import klasöründeki dosyalar okunabilir kalır. Bu işlem geri alınamaz."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このデバイス上のすべてのTakeと、ロック解除に使うプライバシーフレーズが削除されます。クラウドフォルダ内のTakeは読み取れなくなります。この操作は取り消せません。"
+            "value" : "このデバイス上のすべてのTakeと、ロック解除に使うプライバシーフレーズが削除されます。クラウドフォルダ内のTakeは読み取れなくなります。Importフォルダ内のファイルは読める状態のままです。この操作は取り消せません。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이 기기의 모든 Take와 잠금을 해제하는 개인정보 보호 문구가 삭제됩니다. 클라우드 폴더에 있는 Take도 읽을 수 없게 됩니다. 이 작업은 되돌릴 수 없습니다."
+            "value" : "이 기기의 모든 Take와 잠금을 해제하는 개인정보 보호 문구가 삭제됩니다. 클라우드 폴더에 있는 Take도 읽을 수 없게 됩니다. Import 폴더의 파일은 계속 읽을 수 있습니다. 이 작업은 되돌릴 수 없습니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这会删除此设备上的所有 Take，以及用于解锁它们的隐私短语。云文件夹中的 Takes 将无法读取。此操作无法撤销。"
+            "value" : "这会删除此设备上的所有 Take，以及用于解锁它们的隐私短语。云文件夹中的 Takes 将无法读取。Import 文件夹中的文件仍可读取。此操作无法撤销。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "這會刪除此裝置上的每則 Take，以及用來解鎖它們的隱私密語。雲端資料夾中的 Takes 將無法讀取。此動作無法復原。"
+            "value" : "這會刪除此裝置上的每則 Take，以及用來解鎖它們的隱私密語。雲端資料夾中的 Takes 將無法讀取。Import 資料夾中的檔案仍可讀取。此動作無法復原。"
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "การดำเนินการนี้จะลบ Take ทั้งหมดในอุปกรณ์นี้และวลีความเป็นส่วนตัวที่ใช้ปลดล็อก Take เหล่านั้น Take ในโฟลเดอร์คลาวด์ของคุณจะไม่สามารถอ่านได้ การดำเนินการนี้ไม่สามารถยกเลิกได้"
+            "value" : "การดำเนินการนี้จะลบ Take ทั้งหมดในอุปกรณ์นี้และวลีความเป็นส่วนตัวที่ใช้ปลดล็อก Take เหล่านั้น Take ในโฟลเดอร์คลาวด์ของคุณจะไม่สามารถอ่านได้ ไฟล์ในโฟลเดอร์ Import ยังคงอ่านได้ การดำเนินการนี้ไม่สามารถยกเลิกได้"
           }
         }
       }
