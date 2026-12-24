@@ -40,6 +40,10 @@ struct SettingsView: View {
     @AppStorage(WritingToolsBehaviour.defaultsKey) private var writingToolsRaw: String = WritingToolsBehaviour.default.rawValue
 
     @State private var vm = SettingsViewModel()
+    /// The phone's Light or Dark. Read from the WINDOW SCENE — not
+    /// `UITraitCollection.current`, which carries this view's own (stale) override and
+    /// would keep System stuck on the previously-forced scheme (owner 2026-06-19).
+    @State private var deviceScheme = DeviceSchemeReader.current
     /// The icon on the Home Screen, read from iOS when Settings opens (`AppIconChoice`).
     @State private var appIcon: CatchlightScene = AppIconChoice.current
     /// The Import-result message; non-nil presents the confirmation alert (owner 2026-06-22).
@@ -123,9 +127,10 @@ struct SettingsView: View {
         // presented sheet doesn't reliably re-follow the app-level preferredColorScheme,
         // and crucially won't RELEASE a forced scheme back to `nil` — so System (nil)
         // left the overlay stuck on the last forced scheme. `settingsScheme` resolves
-        // System to an explicit value (read from the screen), so the sheet always gets
-        // a concrete scheme and re-themes live in every direction.
+        // System to the phone's own explicit value, so the sheet always gets a concrete
+        // scheme and re-themes live in every direction.
         .preferredColorScheme(settingsScheme)
+        .background(DeviceSchemeReader(scheme: $deviceScheme))
         .presentationDragIndicator(.visible)
         .task {
             #if DEBUG
@@ -402,15 +407,12 @@ struct SettingsView: View {
     }
 
     /// The scheme to FORCE on the Settings sheet. Night/Daylight map directly; System
-    /// resolves to the DEVICE scheme read from the SCREEN — not
-    /// `UITraitCollection.current`, which carries this view's own (stale) override and
-    /// would keep System stuck on the previously-forced scheme (owner 2026-06-19).
+    /// resolves to the phone's own scheme, which `DeviceSchemeReader` keeps current.
     private var settingsScheme: ColorScheme? {
         switch SettingsViewModel.AppearanceMode(rawValue: appearanceModeRaw) ?? .system {
         case .night: return .dark
         case .daylight: return .light
-        case .system:
-            return UIScreen.main.traitCollection.userInterfaceStyle == .dark ? .dark : .light
+        case .system: return deviceScheme
         }
     }
 
@@ -1227,6 +1229,51 @@ struct SettingsView: View {
             .sheetSectionLabel()
             .padding(.leading, 4)
             .padding(.top, 6)
+    }
+}
+
+/// Keeps `scheme` on the phone's Light or Dark while its host is on screen. A redraw cannot be
+/// relied on for this: nothing in Settings changes when the phone switches. It watches the window
+/// scene, because the window and the sheet carry a forced scheme and the scene does not.
+private struct DeviceSchemeReader: UIViewRepresentable {
+    @Binding var scheme: ColorScheme
+
+    /// The value to start with, before the probe is on screen.
+    static var current: ColorScheme {
+        let scene = UIApplication.shared.connectedScenes.lazy.compactMap { $0 as? UIWindowScene }.first
+        return scene?.traitCollection.userInterfaceStyle == .dark ? .dark : .light
+    }
+
+    func makeUIView(context: Context) -> Probe { Probe() }
+
+    func updateUIView(_ view: Probe, context: Context) {
+        view.report = { scheme = $0 }
+    }
+
+    final class Probe: UIView {
+        var report: ((ColorScheme) -> Void)?
+        private weak var watched: UIWindowScene?
+        private var registration: (any UITraitChangeRegistration)?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if let registration { watched?.unregisterForTraitChanges(registration) }
+            registration = nil
+            watched = window?.windowScene
+            registration = watched?.registerForTraitChanges([UITraitUserInterfaceStyle.self]) {
+                [weak self] (scene: UIWindowScene, _: UITraitCollection) in
+                self?.send(scene.traitCollection.userInterfaceStyle)
+            }
+            // The phone may have switched between the first read and now.
+            if let style = watched?.traitCollection.userInterfaceStyle { send(style) }
+        }
+
+        /// A turn later: this can arrive during a SwiftUI update, when state must not change.
+        private func send(_ style: UIUserInterfaceStyle) {
+            Task { @MainActor [weak self] in
+                self?.report?(style == .dark ? .dark : .light)
+            }
+        }
     }
 }
 
