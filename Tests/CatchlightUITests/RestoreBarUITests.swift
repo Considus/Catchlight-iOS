@@ -11,14 +11,22 @@ import XCTest
 final class RestoreBarUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
+    /// The link exists while the launch splash still covers the screen, and a tap then does
+    /// nothing, so wait until it can be hit rather than for a fixed time. Tap even if the wait
+    /// runs out: a system permission alert left over the app is only dismissed by a tap.
+    private func tapWhenHittable(_ element: XCUIElement) {
+        let hittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: element)
+        _ = XCTWaiter.wait(for: [hittable], timeout: 10)
+        element.tap()
+    }
+
     func testRestoreAndBackRideAboveTheKeyboard() {
         let app = XCUIApplication()
         app.launchArguments = ["-appearanceMode", "daylight"]
         app.launch()
         let restoreLink = app.buttons["onboarding-restore-link"]
         XCTAssertTrue(restoreLink.waitForExistence(timeout: 12), "onboarding did not appear")
-        Thread.sleep(forTimeInterval: 1)
-        restoreLink.tap()
+        tapWhenHittable(restoreLink)
         let first = app.descendants(matching: .any).matching(identifier: "restore-word-1").firstMatch
         XCTAssertTrue(first.waitForExistence(timeout: 8), "the restore step did not open")
         Thread.sleep(forTimeInterval: 1)
@@ -47,8 +55,7 @@ final class RestoreBarUITests: XCTestCase {
         app.launch()
         let restoreLink = app.buttons["onboarding-restore-link"]
         XCTAssertTrue(restoreLink.waitForExistence(timeout: 12), "onboarding did not appear")
-        Thread.sleep(forTimeInterval: 1)
-        restoreLink.tap()
+        tapWhenHittable(restoreLink)
         let first = app.descendants(matching: .any).matching(identifier: "restore-word-1").firstMatch
         XCTAssertTrue(first.waitForExistence(timeout: 8), "the restore step did not open")
         Thread.sleep(forTimeInterval: 1)
