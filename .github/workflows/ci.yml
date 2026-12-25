@@ -276,6 +276,7 @@ jobs:
           xcrun simctl bootstatus "$UDID" -b | tail -1
 
       - name: xcodebuild test
+        id: tests
         # NOTE (2026-06-10): do NOT pass CODE_SIGNING_ALLOWED=NO. Simulator
         # builds use default AD-HOC signing, which needs no identities on the
         # runner but DOES embed the entitlements — with signing fully disabled
@@ -332,4 +333,20 @@ jobs:
             -project Catchlight.xcodeproj \
             -scheme Catchlight \
             -destination "$DESTINATION" \
+            -resultBundlePath "$RUNNER_TEMP/tests.xcresult" \
+            -collect-test-diagnostics never \
             ${SCOPE[@]+"${SCOPE[@]}"}
+
+      - name: Keep the result bundle of a failed test run
+        # The log has no screenshot or element tree, and a UI failure that comes once in many
+        # runs can't be read without them. Download it from the run's page and open it in Xcode.
+        # This repo is public, so anyone signed in to GitHub can download it too: it must hold
+        # test data only. That is why `-collect-test-diagnostics never` is set above, which
+        # leaves out the runner's and simulator's system logs.
+        # The attempt number keeps a re-run's bundle apart from the first one.
+        if: ${{ failure() && steps.tests.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: failed-tests-${{ strategy.job-index }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/tests.xcresult
+          retention-days: 14
