@@ -62,21 +62,22 @@ final class ReminderTapProbeUITests: XCTestCase {
         } else {
             tapUntil(app.buttons["add-button"], appears: app.textViews["take-edit-body"])
         }
-        guard button.waitForExistence(timeout: 5) else {
-            print("PROBE \(tag) result=setup-failed step=no-reminder-button")
-            lines(of: log).forEach { print("PROBE \(tag) app \($0)") }
-            attach("\(tag) no reminder button")
-            return .setupFailed
-        }
-
         let before = lines(of: log).count
         if covered {
+            guard button.waitForExistence(timeout: 5) else {
+                print("PROBE \(tag) result=setup-failed step=no-reminder-button")
+                lines(of: log).forEach { print("PROBE \(tag) app \($0)") }
+                attach("\(tag) no reminder button")
+                return .setupFailed
+            }
             // A covered button is not hittable, so the control taps its centre.
             Thread.sleep(forTimeInterval: 1.5)
             let frame = button.frame
             app.coordinate(withNormalizedOffset: .zero)
                 .withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
         } else {
+            // One wait only, as in the real test: a second wait here made every tap of the first
+            // run about a second later than the tap that was lost.
             tapWhenReady(button)
         }
         let opened = anyElement(in: app, id: "reminder-alarm-toggle").waitForExistence(timeout: 5)
