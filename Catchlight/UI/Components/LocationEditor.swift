@@ -158,6 +158,7 @@ struct LocationEditor: View {
             Image(systemName: "magnifyingglass").foregroundStyle(Color.ckTextSecondary)
             TextField("Search a place or address", text: $query)
                 .textInputAutocapitalization(.words)
+                .writingToolsBehavior(.disabled)
                 .accessibilityIdentifier("location-search-field")
             if !query.isEmpty {
                 Button { query = ""; search.query = "" } label: {
@@ -323,6 +324,7 @@ struct LocationEditor: View {
     private func placeField(alignment: TextAlignment) -> some View {
         TextField("e.g. Home", text: $name)
             .multilineTextAlignment(alignment)
+            .writingToolsBehavior(.disabled)
             .padding(.horizontal, 10)
             .frame(minHeight: CatchlightLayout.minTouchTarget - 8)
             .flatField(fill: .ckBackground)

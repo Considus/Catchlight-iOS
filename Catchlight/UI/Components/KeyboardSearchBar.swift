@@ -204,6 +204,7 @@ final class SearchBarAccessory: UIView {
         field.adjustsFontForContentSizeCategory = true
         field.autocapitalizationType = .none
         field.autocorrectionType = .no
+        field.writingToolsBehavior = .none
         field.returnKeyType = .search
         field.clearButtonMode = .whileEditing
         field.attributedPlaceholder = NSAttributedString(
