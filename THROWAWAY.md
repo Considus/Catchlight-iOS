@@ -1,1 +1,1 @@
-Throwaway: proof that a label no longer starts a CI run. Do not merge.
+Throwaway: proof that a manual dispatch alone satisfies the required checks. Do not merge.
