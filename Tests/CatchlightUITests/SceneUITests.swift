@@ -121,7 +121,60 @@ final class SceneUITests: XCTestCase {
                        in: relaunched, sheet: followingSheet)
     }
 
+    // MARK: - The phone switches while the app is away, with Settings open
+
+    func testSystemMode_appLeftFromSettingsFollowsThePhoneFromLightToDark() {
+        assertLeftFromSettings(mode: "system", phone: .light, ground: 0xF4F5FA,
+                               switchesTo: .dark, thenGround: 0x0B0E2A)
+    }
+
+    func testSystemMode_appLeftFromSettingsFollowsThePhoneFromDarkToLight() {
+        assertLeftFromSettings(mode: "system", phone: .dark, ground: 0x0B0E2A,
+                               switchesTo: .light, thenGround: 0xF4F5FA)
+    }
+
+    func testDarkMode_appLeftFromSettingsStaysDark() {
+        assertLeftFromSettings(mode: "night", phone: .dark, ground: 0x0B0E2A,
+                               switchesTo: .light, thenGround: 0x0B0E2A)
+    }
+
+    func testLightMode_appLeftFromSettingsStaysLight() {
+        assertLeftFromSettings(mode: "daylight", phone: .light, ground: 0xF4F5FA,
+                               switchesTo: .dark, thenGround: 0xF4F5FA)
+    }
+
     // MARK: - Helpers
+
+    /// Open Settings, leave the app, switch the phone, come back: Settings has closed and
+    /// Dailies draws `thenGround`. A System-mode relaunch then proves the switch landed,
+    /// before the colour is judged: a simulator that never switched would prove nothing.
+    private func assertLeftFromSettings(mode: String, phone: XCUIDevice.Appearance, ground: UInt32,
+                                        switchesTo: XCUIDevice.Appearance, thenGround: UInt32,
+                                        file: StaticString = #filePath, line: UInt = #line) {
+        let (app, sheet) = openSettings(mode: mode, phone: phone)
+        assertMarginIs(ground, "the sheet before leaving", in: app, sheet: sheet, file: file, line: line)
+
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: slowRunnerTimeout)
+                      || app.state == .runningBackgroundSuspended, "The app never left", file: file, line: line)
+        XCUIDevice.shared.appearance = switchesTo
+        app.activate()
+
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: slowRunnerTimeout),
+                      "Settings did not close on leaving the app", file: file, line: line)
+        let miss = marginMismatch(thenGround, sheet: app.windows.firstMatch)
+
+        app.terminate()
+        let relaunched = XCUIApplication()
+        relaunched.launchArguments = ["--uitesting", "-appearanceMode", "system"]
+        relaunched.launch()
+        XCTAssertTrue(relaunched.buttons["angle-tab"].waitForExistence(timeout: slowRunnerTimeout),
+                      file: file, line: line)
+        assertMarginIs(switchesTo == .dark ? 0x0B0E2A : 0xF4F5FA, "the phone never switched",
+                       in: relaunched, sheet: relaunched.windows.firstMatch, file: file, line: line)
+
+        if let miss { XCTFail("Dailies after coming back: \(miss)", file: file, line: line) }
+    }
 
     /// Set the phone's appearance (put back after the test), launch in `mode`, open Settings.
     /// With no `phone`, the appearance is left as it is.
@@ -142,8 +195,7 @@ final class SceneUITests: XCTestCase {
         return (app, sheet)
     }
 
-    /// Open Settings with a swipe up from the dock's gap (a swipe on a button would also
-    /// press it), choose `name`, and close the sheet.
+    /// Open Settings with a swipe up from the dock's gap, choose `name`, and close the sheet.
     private func chooseFromClosedSettings(_ name: String, in app: XCUIApplication) {
         let tab = app.descendants(matching: .any).matching(identifier: "angle-tab").firstMatch
         XCTAssertTrue(tab.waitForExistence(timeout: 5), "No dock")

@@ -295,4 +295,38 @@ final class CoreFlowsUITests: XCTestCase {
             "Settings sheet appeared but is not present"
         )
     }
+
+    // A swipe that starts on a toolbar button opens Settings and nothing else: the button
+    // under the finger must not act as well, behind the sheet or after it closes.
+
+    func testSwipeUpFromAdd_opensOnlySettings() {
+        assertSwipeOpensOnlySettings(from: "add-button") { $0.textViews["take-edit-body"] }
+    }
+
+    func testSwipeUpFromStoryboard_opensOnlySettings() {
+        assertSwipeOpensOnlySettings(from: "angle-tab") { $0.buttons["storyboard-close"] }
+    }
+
+    func testSwipeUpFromSequence_opensOnlySettings() {
+        assertSwipeOpensOnlySettings(from: "sequence-tab") { $0.buttons["filter-tasks"] }
+    }
+
+    func testSwipeUpFromSearch_opensOnlySettings() {
+        assertSwipeOpensOnlySettings(from: "search-tab") { $0.buttons["search-cancel"] }
+    }
+
+    private func assertSwipeOpensOnlySettings(from button: String,
+                                              buttonResult: (XCUIApplication) -> XCUIElement,
+                                              file: StaticString = #filePath, line: UInt = #line) {
+        let app = launchAppForUITesting()
+        let sheet = app.descendants(matching: .any).matching(identifier: "settings-sheet").firstMatch
+
+        swipeUpWhenReady(app.buttons[button])
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5), "Settings did not open", file: file, line: line)
+        sheet.swipeDown(velocity: .fast)
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "Settings stayed open", file: file, line: line)
+
+        XCTAssertFalse(buttonResult(app).waitForExistence(timeout: 2),
+                       "The swipe also pressed \(button)", file: file, line: line)
+    }
 }

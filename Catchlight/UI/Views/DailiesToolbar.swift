@@ -128,7 +128,9 @@ struct DailiesToolbar: View {
         // Settings: swipe up on the panel. The gesture belongs to the panel alone, so a
         // flick that starts in the home-indicator strip below it never reaches it
         // (owner 2026-06-23: home-swiping between captures latched Settings open).
-        .simultaneousGesture(
+        // High priority, so a swipe that starts on a button does not also press it: a
+        // Storyboard queued behind Settings opened as Settings closed, in its old colours.
+        .highPriorityGesture(
             DragGesture(minimumDistance: 24)
                 .onEnded { value in
                     guard value.translation.height < -30,
