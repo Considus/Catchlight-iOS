@@ -18,23 +18,27 @@ name: CI
 # What runs where. The full UI suite (152 tests) takes about 58 minutes on one simulator, so a
 # PR run and the merge queue (`merge_group`) run the unit tests plus a short list of UI test
 # classes (UI_SMOKE below), on both simulators. The nightly (02:47 UTC, or a manual dispatch
-# with `nightly` ticked) runs every test on both simulators. A PR labelled `full-ui` runs
-# every test on both simulators too, on the next push or when the label is added. A manual
-# dispatch runs every test on both. A push to main runs only the Release build: the merge
+# with `nightly` ticked) runs every test on both simulators. A manual dispatch on any branch
+# runs every test on both too. A push to main runs only the Release build: the merge
 # queue has already tested that exact commit (it fast-forwards main to the merge group's head),
 # and the full matrix again took two of the five macOS runners an hour per merge.
 # Both legs keep their check names whatever
 # they run, because those names are what branch protection requires.
+#
+# Every test on a PR, without moving its head: dispatch this workflow on the PR's branch
+# (Actions, CI, "Run workflow", `nightly` unticked, or `gh workflow run ci.yml --ref <branch>`).
+# Its checks report on the branch's head commit under the same names. It tests the branch as it
+# is, not merged with main. Adding the `full-ui` label starts no run: a PR that carries it runs
+# every test on its next push.
 
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
-    # `labeled` lets the `full-ui` label start a full run. A run for any other label is skipped
-    # (see the jobs' `if`) and kept out of the PR's concurrency group, so adding a label never
-    # cancels a test run in progress.
-    types: [opened, synchronize, reopened, labeled]
+    # Do not add `labeled`. A label added to a tested PR would start a newer run, and its
+    # skipped jobs leave a green PR blocked from merging.
+    types: [opened, synchronize, reopened]
   # The merge queue builds each queued PR on top of main (and of the PRs ahead of it) and
   # runs this workflow on that merge group. The same check names must report there, or the
   # queue waits for ever. Added 2026-11-12 with the queue.
@@ -74,7 +78,7 @@ permissions:
 # saves runner minutes without losing the final-commit signal.
 concurrency:
   # The nightly has its own group: it runs on main's ref, and a push to main would cancel it.
-  group: ci-${{ github.workflow }}-${{ (github.event_name == 'schedule' || inputs.nightly) && 'nightly' || (github.event.action == 'labeled' && github.event.label.name != 'full-ui') && github.run_id || github.ref }}
+  group: ci-${{ github.workflow }}-${{ (github.event_name == 'schedule' || inputs.nightly) && 'nightly' || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -86,8 +90,8 @@ jobs:
     # archive failed. A generic-simulator build needs no signing identities
     # and no simulator runtime boot, so this job is cheap.
     name: iOS (Release build)
-    # Not in the nightly, which is only the tests. Not for a label other than `full-ui`.
-    if: ${{ !(github.event_name == 'schedule' || inputs.nightly) && (github.event.action != 'labeled' || github.event.label.name == 'full-ui') }}
+    # Not in the nightly, which is only the tests.
+    if: ${{ !(github.event_name == 'schedule' || inputs.nightly) }}
     runs-on: macos-15
     steps:
       - name: Checkout
@@ -139,8 +143,7 @@ jobs:
   xcode-tests:
     name: iOS (xcodebuild test)
     # Not on a push to main: the merge group that produced this commit has run these tests.
-    # Not for a label other than `full-ui`: that run is skipped.
-    if: ${{ github.event_name != 'push' && (github.event.action != 'labeled' || github.event.label.name == 'full-ui') }}
+    if: ${{ github.event_name != 'push' }}
     runs-on: macos-15
     # A full run takes about 70 minutes. A run past 110 is stuck: stop it rather than hold a
     # macOS runner for the default six hours.
