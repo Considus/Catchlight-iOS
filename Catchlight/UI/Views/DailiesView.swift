@@ -604,6 +604,7 @@ struct DailiesView: View {
     /// the keyboard (the proven overlay-vs-keyboard ordering — owner lockup 2026-06-18),
     /// then present.
     private func presentReminderEditor() {
+        TapProbe.note("present reminder editor")   // Throwaway probe. Never merged.
         reminderReturnFocus = editFocusedBlockID
         editFocusedBlockID = nil
         editingReminder = true
