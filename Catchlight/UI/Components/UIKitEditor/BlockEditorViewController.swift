@@ -387,6 +387,7 @@ final class BlockEditorViewController: UIViewController, UITextViewDelegate {
             config.onDismiss()
         })
         if let host = toolbarHost {
+            TapProbe.note("bar refresh")   // Throwaway probe. Never merged.
             host.rootView = bar
         } else {
             let host = UIHostingController(rootView: bar)
