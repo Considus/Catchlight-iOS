@@ -91,7 +91,7 @@ jobs:
     # and no simulator runtime boot, so this job is cheap.
     name: iOS (Release build)
     # Not in the nightly, which is only the tests.
-    if: ${{ !(github.event_name == 'schedule' || inputs.nightly) }}
+    if: false   # Throwaway branch, never merged: save the runner.
     runs-on: macos-15
     steps:
       - name: Checkout
@@ -335,7 +335,29 @@ jobs:
             -destination "$DESTINATION" \
             -resultBundlePath "$RUNNER_TEMP/tests.xcresult" \
             -collect-test-diagnostics never \
-            ${SCOPE[@]+"${SCOPE[@]}"}
+            -only-testing:CatchlightUITests/BundleProofUITests
+
+      - name: Throwaway - list what the bundle holds
+        if: ${{ failure() && steps.tests.outcome == 'failure' }}
+        run: |
+          B="$RUNNER_TEMP/tests.xcresult"
+          O="$RUNNER_TEMP/look"
+          mkdir -p "$O"
+          du -sh "$B"
+          xcrun xcresulttool export attachments --path "$B" --output-path "$O/attachments"
+          cat "$O/attachments/manifest.json"
+          ls -l "$O/attachments"
+          echo "--- element trees"
+          grep -l "Jade" "$O"/attachments/*.txt || echo "no element tree with Jade"
+          echo "--- diagnostics"
+          xcrun xcresulttool export diagnostics --path "$B" --output-path "$O/diagnostics" || echo "none exported"
+          find "$O/diagnostics" -type f | head -50 || true
+          xcrun xcresulttool get log --type build --path "$B" > "$O/build.json"
+          xcrun xcresulttool get log --type action --path "$B" > "$O/action.json"
+          echo "--- control, must be above 0"
+          grep -rhoE "XCODE_SCHEME_NAME" "$O" | wc -l
+          echo "--- token or runner variable names, must be 0"
+          grep -rhoE "(GITHUB|ACTIONS|RUNNER)_[A-Z_]+|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_|[Bb]earer |AUTHORIZATION|PRIVATE KEY" "$O" | sort | uniq -c || true
 
       - name: Keep the result bundle of a failed test run
         # The log has no screenshot or element tree, and a UI failure that comes once in many
