@@ -4,6 +4,10 @@ Records the four phone clips on catchlight.app from the real app, so they stay i
 **Shaping a Take** (a note becomes a task and a line is typed), **Setting a reminder**, **Sequence** and **Reordering a list** (the Shot List), in any of the five Scenes, in Daylight and
 Night. Nothing is redrawn.
 
+Boot the simulator first (`xcrun simctl boot "Claude iPhone 17"`). The script boots nothing, so a
+machine that allows one simulator at a time can make you wait your turn before you boot it. It shuts
+the simulator down when the take ends, so boot it again for the next take.
+
 ```bash
 scripts/site-clips/record.sh --draft          # the four clips in both looks, labelled DRAFT
 scripts/site-clips/record.sh                  # the finals: four clips, Daylight and Night (Setting a reminder three times each)
@@ -35,7 +39,7 @@ dot (at most 30 KB) and a contact sheet, with `RECORDED.txt` naming the app comm
   twice: a scouting pass finds where each tap lands (and fails if a step can't be reached), then a
   recorded pass relaunches and taps those points on a schedule, so the pacing is the flow's, not the
   runner's lookups.
-- **Recording:** `simctl io recordVideo` on "Claude iPhone 17" (created if missing, never deleted,
+- **Recording:** `simctl io recordVideo` on "Claude iPhone 17" (created and booted by you, never deleted,
   shut down at the end) with the status bar fixed at 9:41. The flow says when the app is up, the
   script starts the recorder, then the flow starts.
 - **Tap dot:** drawn by `encode.py` at encode time from the logged tap places. Each tap's time is
