@@ -108,15 +108,23 @@ struct PaywallView: View {
     // MARK: - Sections
 
     private var hero: some View {
-        // Owner-chosen conversion heading (2026-06-21): leads with the free trial
-        // and the core privacy promise. Three clauses, one per line, for rhythm.
-        Text("Start free,\nkeep your thoughts,\nprivately.")
+        // Owner-chosen conversion heading (2026-06-21): the core privacy promise, led
+        // by the free trial while it is on offer. One clause per line, for rhythm.
+        Text(Self.heading(for: manager))
             .ckDisplay(size: 38, relativeTo: nil)
             .lineSpacing(CatchlightFont.tightLeading(size: 38))
             .foregroundStyle(Color.ckTextPrimary)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityAddTraits(.isHeader)
+    }
+
+    /// "Start free" only while the App Store confirms the trial is on offer. Until the
+    /// product has loaded that is unknown, so the shorter heading shows.
+    static func heading(for manager: SubscriptionManager) -> String {
+        manager.isEligibleForIntroOffer
+            ? String(localized: "Start free,\nkeep your thoughts,\nprivately.")
+            : String(localized: "Keep your thoughts,\nprivately.")
     }
 
     /// Its own stack row, so the standard spacing sits EQUALLY above and below
