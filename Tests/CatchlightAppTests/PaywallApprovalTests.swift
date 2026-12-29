@@ -59,7 +59,7 @@ final class PaywallApprovalTests: XCTestCase {
 
         try session.approveAskToBuyTransaction(identifier: try pendingIdentifier())
 
-        try await wait("the approved purchase closes the paywall") { !sheetIsUp }
+        try await wait("the approved purchase closes the paywall (\(state(of: app)))") { !sheetIsUp }
         try await wait("the held draft is saved") { (try? store.allTakes().map(\.id)) == [draft.id] }
         XCTAssertFalse(app.ui.isPaywallPresented)
         XCTAssertNil(app.subscription.lastError, "the waiting message must not be there next time")
@@ -139,12 +139,39 @@ final class PaywallApprovalTests: XCTestCase {
 
         app.ui.isStoryboardPresented = false
         try await Task.sleep(for: .seconds(2))
-        XCTAssertFalse(sheetIsUp, "no paywall once the Storyboard closes")
+        XCTAssertFalse(sheetIsUp, "no paywall once the Storyboard closes (\(state(of: app)))")
+    }
+
+    /// Without an approval, the paywall asked for behind the Storyboard still follows it.
+    func testNotApproved_paywallFollowsTheStoryboard_andKeepsTheDraft() async throws {
+        let (app, store) = try await hostLapsedApp()
+        app.ui.isPaywallPresented = false
+        try await wait("the launch paywall is closed") { !sheetIsUp }
+        app.ui.isStoryboardPresented = true
+        try await wait("the Storyboard is up") { sheetIsUp }
+
+        let draft = Take(blocks: [.textLine("typed while the trial ran out")])
+        XCTAssertEqual(app.commitEditedTake(draft), .heldForPaywall)
+        app.ui.isStoryboardPresented = false
+        try await Task.sleep(for: .seconds(2))
+
+        XCTAssertTrue(sheetIsUp, "the paywall follows the Storyboard (\(state(of: app)))")
+        XCTAssertTrue(app.ui.isPaywallPresented)
+        XCTAssertEqual(app.pendingEntitledSave?.id, draft.id)
+        XCTAssertTrue(try store.allTakes().isEmpty)
     }
 
     // MARK: - Helpers
 
     private var sheetIsUp: Bool { window?.rootViewController?.presentedViewController != nil }
+
+    /// For failure messages: what is on screen, and whether the approval has arrived.
+    private func state(of app: AppModel) -> String {
+        let shown = window?.rootViewController?.presentedViewController
+        let what = shown.map { "style \($0.modalPresentationStyle.rawValue), closing \($0.isBeingDismissed)" }
+        return "presented: \(what ?? "nothing"), paywall flag: \(app.ui.isPaywallPresented), "
+            + "status: \(app.subscription.status), Storyboard flag: \(app.ui.isStoryboardPresented)"
+    }
 
     /// A lapsed, unlocked app on screen, its paywall up over an interrupted save.
     private func openPaywallHoldingADraft() async throws -> (AppModel, InMemoryTakeStore, Take) {
