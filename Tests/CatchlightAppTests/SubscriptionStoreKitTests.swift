@@ -136,6 +136,30 @@ final class SubscriptionStoreKitTests: XCTestCase {
         XCTAssertFalse(manager.isEligibleForIntroOffer, "the trial is used up, so none is offered")
     }
 
+    // MARK: - Paywall heading
+
+    func testHeading_trialOnOffer_saysStartFree() async throws {
+        let manager = try await makeManager()
+
+        XCTAssertEqual(PaywallView.heading(for: manager), "Start free,\nkeep your thoughts,\nprivately.")
+    }
+
+    func testHeading_trialUsedUp_dropsStartFree() async throws {
+        let manager = try await makeManager()
+        try await buy(on: manager)
+        try await lapse(manager)
+        await manager.loadProduct()
+
+        XCTAssertEqual(PaywallView.heading(for: manager), "Keep your thoughts,\nprivately.")
+    }
+
+    /// Nothing is loaded yet, so no trial can be confirmed and none is offered.
+    func testHeading_beforeTheProductLoads_dropsStartFree() {
+        let manager = SubscriptionManager(defaults: isolatedDefaults())
+
+        XCTAssertEqual(PaywallView.heading(for: manager), "Keep your thoughts,\nprivately.")
+    }
+
     // MARK: - S7 refund
 
     func testS7_refundWhileRunning_lapsesThroughTransactionUpdates_deletingNothing() async throws {
