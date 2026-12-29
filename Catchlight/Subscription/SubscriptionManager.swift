@@ -299,7 +299,11 @@ final class SubscriptionManager {
                     await txn.finish()
                 }
                 await refreshEntitlements()
-                return status.isEntitled && status != .unknown
+                if status.isEntitled && status != .unknown { return true }
+                // StoreKit can report success and hand back an old expired or refunded
+                // transaction, or one that fails verification. Say so, never nothing.
+                lastError = String(localized: "Purchase couldn't complete. Please try again.")
+                return false
             case .pending:
                 // Ask to Buy / SCA: the purchase is awaiting approval. Surface
                 // it — previously this returned false with no message, so the
