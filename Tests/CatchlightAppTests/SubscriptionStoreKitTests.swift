@@ -7,7 +7,8 @@
 //  `restore()` returns true, so those returns stand for "the paywall closes".
 //
 //  On the first run after a simulator is created or erased, StoreKit isn't connected to
-//  the testing session (see RefundRequestTests). That fails on CI and skips on a Mac.
+//  the testing session (see RefundRequestTests). That fails on CI. On a Mac, a test that
+//  starts from a first purchase skips; one that starts anywhere else can fail.
 //
 
 #if canImport(Catchlight)
@@ -30,6 +31,7 @@ private final class SpotlightSpy: SpotlightIndexing, @unchecked Sendable {
 final class SubscriptionStoreKitTests: XCTestCase {
 
     private var session: SKTestSession!
+    private let couldNotComplete = "Purchase couldn't complete. Please try again."
 
     override func setUp() async throws {
         let config = URL(fileURLWithPath: #filePath)
@@ -42,6 +44,8 @@ final class SubscriptionStoreKitTests: XCTestCase {
     }
 
     override func tearDown() async throws {
+        // Ask to Buy stays on in the simulator's test store unless it is reset.
+        session?.resetToDefaultState()
         session?.clearTransactions()
         session = nil
     }
@@ -118,22 +122,24 @@ final class SubscriptionStoreKitTests: XCTestCase {
 
         spotlight.indexed = []
         let closes = await manager.purchase()
-        XCTAssertTrue(closes, "the paywall closes: \(manager.lastError ?? "no error")")
+        XCTAssertTrue(closes, "the paywall closes: \(describe(closes, manager))")
         try await expect(manager, becomes: .subscribed)
-        XCTAssertTrue(app.ensureEntitled(), "editable again")
+        XCTAssertTrue(app.ensureEntitled(), "editable again: \(describe(closes, manager))")
         XCTAssertEqual(spotlight.indexed, [take.id], "Spotlight is rebuilt")
     }
 
     /// The product is already loaded when the trial is bought, as on a running app.
     func testS6_trialUsedUp_isNotOfferedAgain() async throws {
         let manager = try await makeManager()
+        XCTAssertTrue(manager.isEligibleForIntroOffer, "the trial is offered before it is used")
         try await buy(on: manager)
         try await lapse(manager)
 
         // The paywall loads the product again when it appears.
         await manager.loadProduct()
 
-        XCTAssertFalse(manager.isEligibleForIntroOffer, "the trial is used up, so none is offered")
+        XCTAssertFalse(manager.isEligibleForIntroOffer,
+                       "the trial is used up, so none is offered. Transactions: \(session.allTransactions().count)")
     }
 
     // MARK: - S7 refund
@@ -177,7 +183,50 @@ final class SubscriptionStoreKitTests: XCTestCase {
         try await wait("approval reaches the running app") { manager.status.isEntitled && manager.status != .unknown }
     }
 
+    // MARK: - S9 refund the paid year, then buy again
+
+    /// Xcode's test store answers a purchase after a refund with "success" and the old,
+    /// refunded transaction, so nothing new is bought. The paywall must say so.
+    func testS9_buyAgainAfterRefundOfThePaidYear_neverFailsSilently() async throws {
+        let manager = try await makeManager()
+        manager.startObservingUpdates()
+        try await buy(on: manager)
+        try await lapse(manager)
+
+        let trialOnly = Set(session.allTransactions().map(\.identifier))
+        var paid = await manager.purchase()
+        if !paid {
+            // The test store sometimes hands back the expired trial first. Tapping again works.
+            XCTAssertEqual(manager.lastError, couldNotComplete, describe(paid, manager))
+            paid = await manager.purchase()
+        }
+        XCTAssertTrue(paid, "the paid year: \(describe(paid, manager))")
+        try await expect(manager, becomes: .subscribed)
+
+        let year = try XCTUnwrap(session.allTransactions().first { !trialOnly.contains($0.identifier) },
+                                 "no paid year: \(describe(paid, manager))")
+        try session.refundTransaction(identifier: year.identifier)
+        try await wait("the refund reaches the running app") { manager.status == .lapsed }
+
+        let again = await manager.purchase()
+
+        let report = describe(again, manager)
+        print("S9 buy again after refund: \(report)")
+        XCTAssertEqual(again, manager.status.isEntitled, "the paywall closes only when entitled: \(report)")
+        XCTAssertEqual(manager.lastError, again ? nil : couldNotComplete, "never silent: \(report)")
+    }
+
     // MARK: - Helpers
+
+    /// What a purchase came to, for a failure message.
+    private func describe(_ returned: Bool, _ manager: SubscriptionManager) -> String {
+        let transactions = session.allTransactions()
+            .sorted { $0.identifier < $1.identifier }
+            .map { "[id \($0.identifier) bought \($0.purchaseDate) expires \(String(describing: $0.expirationDate)) cancelled \(String(describing: $0.cancelDate))]" }
+            .joined(separator: " ")
+        return "purchase() returned \(returned), status \(manager.status), "
+            + "lastError \(manager.lastError ?? "none"), transactions \(transactions)"
+    }
 
     /// A manager with the product loaded, as the paywall has it, and nothing bought.
     private func makeManager() async throws -> SubscriptionManager {
@@ -206,7 +255,10 @@ final class SubscriptionStoreKitTests: XCTestCase {
     /// Buys through the paywall's own call and waits until the app sees it.
     private func buy(on manager: SubscriptionManager) async throws {
         let bought = await manager.purchase()
-        if !bought, ProcessInfo.processInfo.environment["CI"] != "true", manager.status == .lapsed {
+        // Not connected: the session holds the purchase but the app never sees it.
+        if !bought, ProcessInfo.processInfo.environment["CI"] != "true", manager.status == .lapsed,
+           !session.allTransactions().isEmpty,
+           await Transaction.latest(for: SubscriptionManager.annualProductID) == nil {
             throw XCTSkip("StoreKit isn't connected to the testing session. Run again.")
         }
         XCTAssertTrue(bought, "purchase failed: \(manager.lastError ?? "no error")")
