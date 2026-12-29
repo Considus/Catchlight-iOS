@@ -253,6 +253,12 @@ final class SubscriptionStoreKitTests: XCTestCase {
         XCTAssertFalse(session.allTransactions().isEmpty, "the store reports a purchase, not an error")
         XCTAssertEqual(manager.status, .lapsed, "nothing unverified entitles")
         XCTAssertEqual(manager.lastError, couldNotComplete, "never silent: \(describe(closes, manager))")
+
+        // The message above must come from a purchase that succeeded, not one that threw.
+        let result = try await XCTUnwrap(manager.annual).purchase()
+        guard case .success(.unverified) = result else {
+            return XCTFail("the store no longer answers with an unverified success: \(result)")
+        }
     }
 
     // MARK: - Helpers
