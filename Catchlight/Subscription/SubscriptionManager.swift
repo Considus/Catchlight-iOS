@@ -51,6 +51,9 @@ final class SubscriptionManager {
     /// User-visible error string surfaced under the CTA. Cleared on next action.
     private(set) var lastError: String?
 
+    /// Drops a message that no longer applies, such as "awaiting approval" once approved.
+    func clearLastError() { lastError = nil }
+
     private let defaults: UserDefaults
     /// Persistent "has this install ever been entitled" flag (app-group defaults).
     /// Exposed (non-private) so the DEBUG reset can clear it as part of a

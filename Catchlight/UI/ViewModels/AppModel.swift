@@ -278,7 +278,15 @@ final class AppModel {
         // Spotlight index, and per-save re-indexing alone left every un-resaved Take
         // invisible to system search after a transient false lapse. Re-index at the
         // current exposure (a no-op while locked or at `.none`).
-        subscription.onRecoveredFromLapse = { [weak self] in self?.reindexAllTakes() }
+        subscription.onRecoveredFromLapse = { [weak self] in
+            guard let self else { return }
+            // A purchase that waited for approval (Ask to Buy, a bank check) arrives here
+            // with the paywall still up: close it, so its `onDismiss` saves a held draft.
+            // If the app has locked meanwhile, this stops it coming back at the unlock.
+            ui.isPaywallPresented = false
+            subscription.clearLastError()
+            reindexAllTakes()
+        }
 
         // Quitting wipes an edit held across the lock: it is kept in memory only (HeldEdit).
         NotificationCenter.default.addObserver(forName: UIApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
@@ -612,6 +620,9 @@ final class AppModel {
         session.clearObscured()  // drop the privacy curtain so it can't flash post-Face ID
         lockState = .unlocked
         giveBackHeldEdit(keys: keys)
+        // A purchase approved while locked closed the paywall with no screen to dismiss,
+        // so its `onDismiss` never ran: save the draft it was holding.
+        if subscriptionStatus.isEntitled && !ui.isPaywallPresented { resolvePendingEntitledSave() }
         if reindexAfterUnlock {
             // The body-level lock's index scrub ran at init (locked, empty store);
             // now the real store is bound, rebuild the type-label items once.
