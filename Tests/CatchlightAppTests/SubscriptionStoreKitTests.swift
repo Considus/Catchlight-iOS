@@ -54,6 +54,7 @@ final class SubscriptionStoreKitTests: XCTestCase {
 
     func testS2_buyWithTrial_isTrial_andThePaywallCloses() async throws {
         let manager = try await makeManager()
+        try await waitForTrialOnOffer(manager)
         XCTAssertTrue(manager.isEligibleForIntroOffer, "a first buyer is offered the trial")
 
         let closes = await manager.purchase()
@@ -131,6 +132,7 @@ final class SubscriptionStoreKitTests: XCTestCase {
     /// The product is already loaded when the trial is bought, as on a running app.
     func testS6_trialUsedUp_isNotOfferedAgain() async throws {
         let manager = try await makeManager()
+        try await waitForTrialOnOffer(manager)
         XCTAssertTrue(manager.isEligibleForIntroOffer, "the trial is offered before it is used")
         try await buy(on: manager)
         try await lapse(manager)
@@ -146,12 +148,11 @@ final class SubscriptionStoreKitTests: XCTestCase {
 
     func testHeading_trialOnOffer_saysStartFree() async throws {
         let manager = try await makeManager()
+        try await waitForTrialOnOffer(manager)
 
         XCTAssertEqual(PaywallView.heading(for: manager), "Start free,\nkeep your thoughts,\nprivately.")
     }
 
-    /// Named S6 so it runs after S2: XCTest orders by name, and a used-up trial can
-    /// still read as used in the next test.
     func testS6_heading_trialUsedUp_dropsStartFree() async throws {
         let manager = try await makeManager()
         try await buy(on: manager)
@@ -263,6 +264,23 @@ final class SubscriptionStoreKitTests: XCTestCase {
                       "StoreKit returned no product from the testing session. Run again.")
         XCTAssertNotNil(manager.annual, "StoreKit returned no product from the testing session")
         return manager
+    }
+
+    /// Waits until the test store offers the trial again. On iOS 18.5 and 26.2 it can
+    /// still read as used in the test after one that used it, although the transactions
+    /// were cleared. Call this in any test that needs the trial.
+    private func waitForTrialOnOffer(_ manager: SubscriptionManager,
+                                     file: StaticString = #filePath, line: UInt = #line) async throws {
+        var reads = 0
+        while !manager.isEligibleForIntroOffer && reads < 300 {
+            try await Task.sleep(for: .milliseconds(100))
+            await manager.loadProduct()
+            reads += 1
+        }
+        print("trial on offer: \(manager.isEligibleForIntroOffer) after \(reads) more reads")
+        XCTAssertTrue(manager.isEligibleForIntroOffer,
+                      "the test store still reads the trial as used. Transactions: \(session.allTransactions().count)",
+                      file: file, line: line)
     }
 
     private func makeApp(_ manager: SubscriptionManager) -> (AppModel, InMemoryTakeStore, SpotlightSpy) {
