@@ -8,7 +8,8 @@
 //
 //  On the first run after a simulator is created or erased, StoreKit isn't connected to
 //  the testing session (see RefundRequestTests). That fails on CI. On a Mac, a test that
-//  starts from a first purchase skips; one that starts anywhere else can fail.
+//  buys through `buy(on:)` skips; the others can fail, including those that call
+//  `purchase()` themselves (S2, S8).
 //
 
 #if canImport(Catchlight)
@@ -122,7 +123,7 @@ final class SubscriptionStoreKitTests: XCTestCase {
         try await lapse(manager)
 
         spotlight.indexed = []
-        let closes = await manager.purchase()
+        let closes = await buyAfterLapse(on: manager)
         XCTAssertTrue(closes, "the paywall closes: \(describe(closes, manager))")
         try await expect(manager, becomes: .subscribed)
         XCTAssertTrue(app.ensureEntitled(), "editable again: \(describe(closes, manager))")
@@ -212,8 +213,10 @@ final class SubscriptionStoreKitTests: XCTestCase {
 
     // MARK: - S9 refund the paid year, then buy again
 
-    /// Xcode's test store answers a purchase after a refund with "success" and the old,
-    /// refunded transaction, so nothing new is bought. The paywall must say so.
+    /// On iOS 27.3, Xcode's test store answers a purchase after a refund with "success" and
+    /// the old, refunded transaction, so nothing new is bought. The paywall must say so.
+    /// iOS 18.5 and 26.2 buy normally, so this passes there either way; the verification
+    /// case below reaches "success, nothing active" on every version.
     func testS9_buyAgainAfterRefundOfThePaidYear_neverFailsSilently() async throws {
         let manager = try await makeManager()
         manager.startObservingUpdates()
@@ -221,12 +224,7 @@ final class SubscriptionStoreKitTests: XCTestCase {
         try await lapse(manager)
 
         let trialOnly = Set(session.allTransactions().map(\.identifier))
-        var paid = await manager.purchase()
-        if !paid {
-            // The test store sometimes hands back the expired trial first. Tapping again works.
-            XCTAssertEqual(manager.lastError, couldNotComplete, describe(paid, manager))
-            paid = await manager.purchase()
-        }
+        let paid = await buyAfterLapse(on: manager)
         XCTAssertTrue(paid, "the paid year: \(describe(paid, manager))")
         try await expect(manager, becomes: .subscribed)
 
@@ -241,6 +239,20 @@ final class SubscriptionStoreKitTests: XCTestCase {
         print("S9 buy again after refund: \(report)")
         XCTAssertEqual(again, manager.status.isEntitled, "the paywall closes only when entitled: \(report)")
         XCTAssertEqual(manager.lastError, again ? nil : couldNotComplete, "never silent: \(report)")
+    }
+
+    // MARK: - A purchase that succeeds with nothing to show for it
+
+    func testPurchaseThatFailsVerification_saysSo_andThePaywallStays() async throws {
+        let manager = try await makeManager()
+        try await session.setSimulatedError(.verification(.invalidSignature), forAPI: .verification)
+
+        let closes = await manager.purchase()
+
+        XCTAssertFalse(closes, "the paywall stays: \(describe(closes, manager))")
+        XCTAssertFalse(session.allTransactions().isEmpty, "the store reports a purchase, not an error")
+        XCTAssertEqual(manager.status, .lapsed, "nothing unverified entitles")
+        XCTAssertEqual(manager.lastError, couldNotComplete, "never silent: \(describe(closes, manager))")
     }
 
     // MARK: - Helpers
@@ -307,6 +319,16 @@ final class SubscriptionStoreKitTests: XCTestCase {
         }
         XCTAssertTrue(bought, "purchase failed: \(manager.lastError ?? "no error")")
         try await expect(manager, becomes: .trial)
+    }
+
+    /// Buys again once the trial has expired. On iOS 27.3 the test store sometimes hands the
+    /// expired trial back instead, so tap again, checking each failed tap says so.
+    private func buyAfterLapse(on manager: SubscriptionManager) async -> Bool {
+        for _ in 0..<3 {
+            if await manager.purchase() { return true }
+            XCTAssertEqual(manager.lastError, couldNotComplete, describe(false, manager))
+        }
+        return false
     }
 
     private func lapse(_ manager: SubscriptionManager) async throws {
