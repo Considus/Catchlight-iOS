@@ -166,6 +166,21 @@ final class PaywallApprovalTests: XCTestCase {
     /// Sorts first ("a0" before "approved"), so cycle 1 runs on the cold test store.
     func testA0Probe_approvalArriving() async throws {
         var failures = 0
+        // A plain thread asks the main thread for a turn twice a second and logs any wait.
+        let heartbeat = Thread {
+            while !Thread.current.isCancelled {
+                let asked = Date()
+                DispatchQueue.main.async {
+                    let lag = Date().timeIntervalSince(asked)
+                    if lag > 0.25 { probeT("main thread late by \(String(format: "%.3f", lag))") }
+                }
+                Thread.sleep(forTimeInterval: 0.5)
+                let gap = Date().timeIntervalSince(asked)
+                if gap > 1 { probeT("heartbeat thread itself late, gap \(String(format: "%.3f", gap))") }
+            }
+        }
+        heartbeat.start()
+        defer { heartbeat.cancel() }
         for i in 1...3 {
             if i > 1 { try await setUp() }
             let (app, store, _) = try await openPaywallHoldingADraft()
@@ -174,10 +189,12 @@ final class PaywallApprovalTests: XCTestCase {
             try await Task.sleep(for: .seconds(1))
             let id = try pendingIdentifier()
             print("PROBE cycle \(i) manager \(ObjectIdentifier(app.subscription)) approving \(id) at \(Date())")
+            probeT("approve begin cycle \(i)")
             try session.approveAskToBuyTransaction(identifier: id)
+            probeT("approve end cycle \(i)")
+            // No reads of our own while waiting, so only the app's are timed.
             var second = 0
             while (sheetIsUp || (try? store.allTakes().isEmpty) == true) && second < 60 {
-                await dump("cycle \(i) second \(second)", app)
                 try await Task.sleep(for: .seconds(1))
                 second += 1
             }
