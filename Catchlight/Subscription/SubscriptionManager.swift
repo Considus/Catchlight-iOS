@@ -320,6 +320,7 @@ final class SubscriptionManager {
                 return false
             }
         } catch {
+            print("PROBE purchase threw \(error) at \(Date())")
             lastError = String(localized: "Purchase couldn't complete. Please try again.")
             return false
         }

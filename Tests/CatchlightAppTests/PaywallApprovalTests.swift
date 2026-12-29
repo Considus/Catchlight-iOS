@@ -163,10 +163,10 @@ final class PaywallApprovalTests: XCTestCase {
 
     // MARK: - Temporary probe, never merged
 
-    /// Sorts first, so iteration 1 has the same start as the test that failed.
-    func testAProbe_approvalArriving() async throws {
+    /// Sorts first ("a0" before "approved"), so cycle 1 runs on the cold test store.
+    func testA0Probe_approvalArriving() async throws {
         var failures = 0
-        for i in 1...40 {
+        for i in 1...3 {
             if i > 1 { try await setUp() }
             let (app, store, _) = try await openPaywallHoldingADraft()
             await dump("cycle \(i) before purchase", app)
@@ -176,7 +176,7 @@ final class PaywallApprovalTests: XCTestCase {
             print("PROBE cycle \(i) manager \(ObjectIdentifier(app.subscription)) approving \(id) at \(Date())")
             try session.approveAskToBuyTransaction(identifier: id)
             var second = 0
-            while (sheetIsUp || (try? store.allTakes().isEmpty) == true) && second < 20 {
+            while (sheetIsUp || (try? store.allTakes().isEmpty) == true) && second < 60 {
                 await dump("cycle \(i) second \(second)", app)
                 try await Task.sleep(for: .seconds(1))
                 second += 1
@@ -190,7 +190,7 @@ final class PaywallApprovalTests: XCTestCase {
             }
             try await tearDown()
         }
-        print("PROBE approval failures \(failures) of 40")
+        print("PROBE approval failures \(failures) of 3")
         try await setUp()
     }
 
