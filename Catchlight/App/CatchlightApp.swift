@@ -138,6 +138,9 @@ struct CatchlightApp: App {
         DiagnosticsLog.shared.recordLaunch(build: Self.buildStamp,
                                            systemVersion: UIDevice.current.systemVersion,
                                            deviceModel: Self.deviceModel)
+        #if DEBUG
+        app.subscription.recordForceSubscribedSwitch()
+        #endif
     }
 
     /// App version + the git SHA already stamped into `CFBundleVersion` by the build phase —
