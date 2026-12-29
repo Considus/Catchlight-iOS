@@ -217,6 +217,41 @@ class AgainstThePhone(unittest.TestCase):
         self.needs_approval("deadbee", self.b)
 
 
+class SigningSession(unittest.TestCase):
+    """A background service's session can't sign, so install says so before it builds."""
+
+    def setUp(self):
+        self.calls = []
+        self._run = device.run
+
+    def tearDown(self):
+        device.run = self._run
+
+    def session(self, name, code=0):
+        def fake(cmd, *a, **k):
+            self.calls.append(cmd)
+            return code, name + "\n"
+        device.run = fake
+
+    def test_the_system_session_is_refused(self):
+        self.session("System")
+        with self.assertRaisesRegex(device.Failure, "Terminal"):
+            device.check_can_sign()
+
+    def test_the_login_session_passes(self):
+        self.session("Aqua")
+        device.check_can_sign()
+
+    def test_an_unanswered_lookup_does_not_block(self):
+        self.session("", code=1)
+        device.check_can_sign()
+
+    def test_install_stops_before_anything_else(self):
+        self.session("System")
+        self.assertEqual(device.main(["install"]), 1)
+        self.assertEqual(self.calls, [["launchctl", "managername"]])
+
+
 class CrashFilter(unittest.TestCase):
     def test_keeps_only_catchlight_reports(self):
         paths = ["Catchlight-2026-10-06-120000.ips", "CatchlightWidgets-2026-10-06.ips",
