@@ -7,7 +7,8 @@
 //  session (the app's Catchlight.storekit).
 //
 //  On the first run after a simulator is created or erased, StoreKit isn't connected to
-//  the testing session (see RefundRequestTests). That fails on CI and skips on a Mac.
+//  the testing session (see RefundRequestTests). With no product, that fails on CI and
+//  skips on a Mac.
 //
 
 #if canImport(Catchlight)
@@ -41,6 +42,7 @@ final class PaywallApprovalTests: XCTestCase {
         window?.isHidden = true
         window?.rootViewController = nil
         window = nil
+        session?.resetToDefaultState()   // Ask to Buy off for whoever runs next
         session?.clearTransactions()
         session = nil
         try? FileManager.default.removeItem(at: conflictDirectory)
@@ -78,6 +80,7 @@ final class PaywallApprovalTests: XCTestCase {
     func testDeclined_leavesTheSheetAndTheHeldDraft() async throws {
         // From iOS 27.2 the testing session records an active purchase when it declines
         // one (Apple Developer Forums thread 856406), so only older systems can test this.
+        // Recheck when CI's newest simulator reaches iOS 27.2: this then skips everywhere.
         if #available(iOS 27.2, *) {
             throw XCTSkip("StoreKit testing grants a declined purchase from iOS 27.2")
         }
@@ -117,12 +120,42 @@ final class PaywallApprovalTests: XCTestCase {
         XCTAssertNil(app.subscription.lastError)
     }
 
+    /// An edit committed in the Storyboard asks for the paywall behind it. If the approval
+    /// lands before the Storyboard closes, there is no sheet to dismiss.
+    func testApproved_whileTheStoryboardCoversThePaywall_savesTheDraft() async throws {
+        let (app, store) = try await hostLapsedApp()
+        app.ui.isPaywallPresented = false
+        try await wait("the launch paywall is closed") { !sheetIsUp }
+        app.ui.isStoryboardPresented = true
+        try await wait("the Storyboard is up") { sheetIsUp }
+
+        let draft = Take(blocks: [.textLine("typed while the trial ran out")])
+        XCTAssertEqual(app.commitEditedTake(draft), .heldForPaywall)
+        try await requestPurchase(app)
+        try session.approveAskToBuyTransaction(identifier: try pendingIdentifier())
+
+        try await wait("the held draft is saved") { (try? store.allTakes().map(\.id)) == [draft.id] }
+        XCTAssertNil(app.pendingEntitledSave)
+
+        app.ui.isStoryboardPresented = false
+        try await Task.sleep(for: .seconds(2))
+        XCTAssertFalse(sheetIsUp, "no paywall once the Storyboard closes")
+    }
+
     // MARK: - Helpers
 
     private var sheetIsUp: Bool { window?.rootViewController?.presentedViewController != nil }
 
     /// A lapsed, unlocked app on screen, its paywall up over an interrupted save.
     private func openPaywallHoldingADraft() async throws -> (AppModel, InMemoryTakeStore, Take) {
+        let (app, store) = try await hostLapsedApp()
+        let draft = Take(blocks: [.textLine("typed while the trial ran out")])
+        XCTAssertEqual(app.commitEditedTake(draft), .heldForPaywall)
+        return (app, store, draft)
+    }
+
+    /// A lapsed, unlocked app on screen, with the paywall a lapsed launch raises by itself.
+    private func hostLapsedApp() async throws -> (AppModel, InMemoryTakeStore) {
         session.askToBuyEnabled = true
         let name = "catchlight.tests.approval.\(UUID().uuidString)"
         let manager = SubscriptionManager(defaults: UserDefaults(suiteName: name)!)
@@ -148,11 +181,8 @@ final class PaywallApprovalTests: XCTestCase {
         window.makeKeyAndVisible()
         self.window = window
 
-        // A lapsed launch raises the paywall by itself; the draft arrives on top of it.
         try await wait("the paywall is up") { sheetIsUp }
-        let draft = Take(blocks: [.textLine("typed while the trial ran out")])
-        XCTAssertEqual(app.commitEditedTake(draft), .heldForPaywall)
-        return (app, store, draft)
+        return (app, store)
     }
 
     private func requestPurchase(_ app: AppModel) async throws {

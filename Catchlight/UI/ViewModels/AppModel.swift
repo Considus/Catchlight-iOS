@@ -280,11 +280,16 @@ final class AppModel {
         // current exposure (a no-op while locked or at `.none`).
         subscription.onRecoveredFromLapse = { [weak self] in
             guard let self else { return }
-            // A purchase that waited for approval (Ask to Buy, a bank check) arrives here
-            // with the paywall still up: close it, so its `onDismiss` saves a held draft.
-            // If the app has locked meanwhile, this stops it coming back at the unlock.
+            // A purchase that waited for approval (Ask to Buy, a bank check) arrives here:
+            // close the paywall. If the app has locked meanwhile, this stops it coming
+            // back at the unlock.
             ui.isPaywallPresented = false
-            subscription.clearLastError()
+            self.subscription.clearLastError()
+            // Save a held draft now: a paywall still waiting behind another cover never
+            // appeared, so no `onDismiss` will. Unlocked only, as resolving while locked
+            // drops the draft (the unlock saves it instead).
+            // `self.`: the initializer's `lockState` parameter is the launch value.
+            if self.lockState == .unlocked { resolvePendingEntitledSave() }
             reindexAllTakes()
         }
 
@@ -620,8 +625,8 @@ final class AppModel {
         session.clearObscured()  // drop the privacy curtain so it can't flash post-Face ID
         lockState = .unlocked
         giveBackHeldEdit(keys: keys)
-        // A purchase approved while locked closed the paywall with no screen to dismiss,
-        // so its `onDismiss` never ran: save the draft it was holding.
+        // A purchase approved while locked closed the paywall without saving the draft
+        // it was holding: there was nowhere to save it until now.
         if subscriptionStatus.isEntitled && !ui.isPaywallPresented { resolvePendingEntitledSave() }
         if reindexAfterUnlock {
             // The body-level lock's index scrub ran at init (locked, empty store);
