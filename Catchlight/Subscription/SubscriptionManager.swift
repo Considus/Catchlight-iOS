@@ -18,6 +18,11 @@ import UIKit
 import Observation
 import CatchlightCore
 
+/// Temporary probe, never merged. `Date()` prints whole seconds only.
+func probeT(_ text: String) {
+    print(String(format: "PROBE T %.3f ", Date().timeIntervalSince1970) + text)
+}
+
 @Observable
 @MainActor
 final class SubscriptionManager {
@@ -50,6 +55,9 @@ final class SubscriptionManager {
 
     /// User-visible error string surfaced under the CTA. Cleared on next action.
     private(set) var lastError: String?
+
+    /// Drops a message that no longer applies, such as "awaiting approval" once approved.
+    func clearLastError() { lastError = nil }
 
     private let defaults: UserDefaults
     /// Persistent "has this install ever been entitled" flag (app-group defaults).
@@ -89,9 +97,16 @@ final class SubscriptionManager {
         guard updatesTask == nil else { return }
         updatesTask = Task { [weak self] in
             for await result in Transaction.updates {
+                let t = result.unsafePayloadValue
+                if case .unverified(_, let why) = result { print("PROBE update unverified \(t.id) \(why)") }
+                let who = String(describing: self.map { ObjectIdentifier($0) })
+                probeT("update id \(t.id) revoked \(t.revocationDate != nil) manager \(who)")
                 guard case .verified(let transaction) = result else { continue }
+                probeT("listener finish begin \(t.id) manager \(who)")
                 await transaction.finish()
+                probeT("listener finish end \(t.id) manager \(who)")
                 await self?.refreshEntitlements()
+                probeT("update handled \(t.id) status \(String(describing: self?.status)) manager \(who)")
             }
         }
     }
@@ -126,7 +141,11 @@ final class SubscriptionManager {
         if statusIsForcedForTesting { return }
         #endif
         var snapshots: [EntitlementSnapshot] = []
+        let call = "manager \(ObjectIdentifier(self)) call \(UUID().uuidString.prefix(4))"
+        probeT("read begin \(call)")
+        defer { probeT("refresh returns \(call) status \(status)") }
         for await result in Transaction.currentEntitlements {
+            probeT("read item \(result.unsafePayloadValue.id) \(call)")
             guard case .verified(let txn) = result else { continue }
             guard txn.productID == Self.annualProductID else { continue }
             snapshots.append(EntitlementSnapshot(
@@ -136,6 +155,7 @@ final class SubscriptionManager {
                     && (txn.expirationDate.map { $0 > Date() } ?? true)
             ))
         }
+        probeT("read end \(call)")
         let ever = defaults.bool(forKey: Self.everEntitledDefaultsKey)
         let derived = SubscriptionStatus.derive(from: snapshots, everSubscribed: ever)
         // Persist "has ever been entitled" the first time we see an active
@@ -316,6 +336,7 @@ final class SubscriptionManager {
                 return false
             }
         } catch {
+            print("PROBE purchase threw \(error) at \(Date())")
             lastError = String(localized: "Purchase couldn't complete. Please try again.")
             return false
         }
