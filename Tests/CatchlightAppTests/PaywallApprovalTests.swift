@@ -161,6 +161,51 @@ final class PaywallApprovalTests: XCTestCase {
         XCTAssertTrue(try store.allTakes().isEmpty)
     }
 
+    // MARK: - Temporary probe, never merged
+
+    /// Sorts first, so iteration 1 has the same start as the test that failed.
+    func testAProbe_approvalArriving() async throws {
+        var failures = 0
+        for i in 1...40 {
+            if i > 1 { try await setUp() }
+            let (app, store, _) = try await openPaywallHoldingADraft()
+            await dump("cycle \(i) before purchase", app)
+            try await requestPurchase(app)
+            try await Task.sleep(for: .seconds(1))
+            let id = try pendingIdentifier()
+            print("PROBE cycle \(i) manager \(ObjectIdentifier(app.subscription)) approving \(id) at \(Date())")
+            try session.approveAskToBuyTransaction(identifier: id)
+            var second = 0
+            while (sheetIsUp || (try? store.allTakes().isEmpty) == true) && second < 20 {
+                await dump("cycle \(i) second \(second)", app)
+                try await Task.sleep(for: .seconds(1))
+                second += 1
+            }
+            await dump("cycle \(i) end after \(second) s", app)
+            if sheetIsUp {
+                failures += 1
+                await app.subscription.refreshEntitlements()
+                try await Task.sleep(for: .seconds(2))
+                await dump("cycle \(i) after a manual refresh", app)
+            }
+            try await tearDown()
+        }
+        print("PROBE approval failures \(failures) of 40")
+        try await setUp()
+    }
+
+    private func dump(_ label: String, _ app: AppModel) async {
+        var current: [String] = []
+        for await r in Transaction.currentEntitlements {
+            let t = r.unsafePayloadValue
+            if case .verified = r { current.append("\(t.id)") } else { current.append("\(t.id) unverified") }
+        }
+        let held = session.allTransactions().map {
+            "\($0.identifier) pending \($0.pendingAskToBuyConfirmation) state \($0.state.rawValue) expires \(String(describing: $0.expirationDate))"
+        }
+        print("PROBE \(label) at \(Date()): current \(current) session \(held) status \(app.subscription.status) sheet \(sheetIsUp)")
+    }
+
     // MARK: - Helpers
 
     private var sheetIsUp: Bool { window?.rootViewController?.presentedViewController != nil }
@@ -186,8 +231,11 @@ final class PaywallApprovalTests: XCTestCase {
         session.askToBuyEnabled = true
         let name = "catchlight.tests.approval.\(UUID().uuidString)"
         let manager = SubscriptionManager(defaults: UserDefaults(suiteName: name)!)
+        print("PROBE step loadProduct at \(Date())")
         await manager.loadProduct()
+        print("PROBE step refreshEntitlements at \(Date())")
         await manager.refreshEntitlements()
+        print("PROBE step hosted at \(Date()), product \(manager.annual != nil)")
         try XCTSkipIf(manager.annual == nil && ProcessInfo.processInfo.environment["CI"] != "true",
                       "StoreKit returned no product from the testing session. Run again.")
         XCTAssertNotNil(manager.annual, "StoreKit returned no product from the testing session")
@@ -213,7 +261,9 @@ final class PaywallApprovalTests: XCTestCase {
     }
 
     private func requestPurchase(_ app: AppModel) async throws {
+        print("PROBE step purchase at \(Date())")
         let closes = await app.subscription.purchase()
+        print("PROBE step purchase returned \(closes) at \(Date())")
         XCTAssertFalse(closes)
         XCTAssertEqual(app.subscription.lastError,
                        "Your purchase is awaiting approval. You'll get access as soon as it's confirmed.")

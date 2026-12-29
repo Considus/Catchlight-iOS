@@ -92,9 +92,13 @@ final class SubscriptionManager {
         guard updatesTask == nil else { return }
         updatesTask = Task { [weak self] in
             for await result in Transaction.updates {
+                let t = result.unsafePayloadValue
+                if case .unverified(_, let why) = result { print("PROBE update unverified \(t.id) \(why)") }
+                print("PROBE update id \(t.id) revoked \(t.revocationDate != nil) manager \(String(describing: self.map { ObjectIdentifier($0) })) at \(Date())")
                 guard case .verified(let transaction) = result else { continue }
                 await transaction.finish()
                 await self?.refreshEntitlements()
+                print("PROBE update handled \(t.id) status \(String(describing: self?.status)) at \(Date())")
             }
         }
     }
