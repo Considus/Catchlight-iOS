@@ -326,6 +326,10 @@ enum Wiring {
         let initialStore: TakeStore = InMemoryTakeStore()
         let lockState: AppModel.LockState = onboarded ? .locked : .unlocked
         let subscriptionDefaults = UserDefaults(suiteName: AppGroup.identifier) ?? .standard
+        let subscription = SubscriptionManager(defaults: subscriptionDefaults)
+        #if DEBUG
+        subscription.applyForceSubscribedSwitch()
+        #endif
         let model = AppModel(
             needsOnboarding: !onboarded,
             initialStore: initialStore,
@@ -336,7 +340,7 @@ enum Wiring {
                 return KeyHierarchy(masterKey: masterKey)
             },
             lockState: lockState,
-            subscription: SubscriptionManager(defaults: subscriptionDefaults),
+            subscription: subscription,
             spotlight: CoreSpotlightIndexer()
         )
         // Establish phrase presence at launch, so an install holding a master

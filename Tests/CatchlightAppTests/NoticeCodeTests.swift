@@ -84,7 +84,8 @@ final class NoticeCodeTests: XCTestCase {
             "statusBarStyleKept": 925,
             "cloudFolderCheckFailed": 926,
             "storeEnvironment": 927,
-            "subscriptionTransaction": 928
+            "subscriptionTransaction": 928,
+            "subscriptionForced": 929
         ]
         let current = Dictionary(uniqueKeysWithValues: NoticeCode.allCases.map { ("\($0)", $0.rawValue) })
         XCTAssertEqual(current, pinned)

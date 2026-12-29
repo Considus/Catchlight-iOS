@@ -412,10 +412,33 @@ final class SubscriptionManager {
     /// Test-only escape hatch — UI tests set a deterministic status without
     /// touching StoreKit. Compiled out of Release builds. Once forced, the
     /// status is pinned: `refreshEntitlements()` becomes a no-op for the run.
-    private var statusIsForcedForTesting = false
+    private(set) var statusIsForcedForTesting = false
     func forceStatusForTesting(_ value: SubscriptionStatus) {
         statusIsForcedForTesting = true
         status = value
+    }
+
+    /// Launch arguments that turn the saved "treat this install as subscribed" switch on and
+    /// off, for testing the whole app on a device with its real library, sync and Keychain,
+    /// which `--uitesting` replaces. Off by default and compiled out of Release builds.
+    static let forceSubscribedArgument = "--force-subscribed"
+    static let clearForceSubscribedArgument = "--clear-force-subscribed"
+    static let forceSubscribedDefaultsKey = "catchlight.debug.forceSubscribed"
+
+    /// Called once at launch, before the first `refreshEntitlements()`. The choice is saved, so
+    /// it holds when the app is next opened from the Home Screen, with no arguments. Given
+    /// both arguments, off wins. Logged at every launch while on, so a device log is never
+    /// mistaken for a real purchase.
+    func applyForceSubscribedSwitch(arguments: [String] = ProcessInfo.processInfo.arguments,
+                                    log: DiagnosticsLog = .shared) {
+        if arguments.contains(Self.clearForceSubscribedArgument) {
+            defaults.removeObject(forKey: Self.forceSubscribedDefaultsKey)
+        } else if arguments.contains(Self.forceSubscribedArgument) {
+            defaults.set(true, forKey: Self.forceSubscribedDefaultsKey)
+        }
+        guard defaults.bool(forKey: Self.forceSubscribedDefaultsKey) else { return }
+        forceStatusForTesting(.subscribed)
+        log.record(.subscriptionForced)
     }
     #endif
 
