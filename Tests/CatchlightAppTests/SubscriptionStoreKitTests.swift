@@ -243,6 +243,49 @@ final class SubscriptionStoreKitTests: XCTestCase {
         XCTAssertEqual(manager.lastError, again ? nil : couldNotComplete, "never silent: \(report)")
     }
 
+    // MARK: - Temporary probe, never merged
+
+    /// What the app can see and what the test store holds, just before a purchase.
+    private func dump(_ label: String) async {
+        var all: [String] = [], current: [UInt64] = [], unfinished: [UInt64] = []
+        for await r in Transaction.all { let t = r.unsafePayloadValue; all.append("\(t.id):\(String(describing: t.expirationDate))") }
+        for await r in Transaction.currentEntitlements { current.append(r.unsafePayloadValue.id) }
+        for await r in Transaction.unfinished { unfinished.append(r.unsafePayloadValue.id) }
+        let held = session.allTransactions().map(\.identifier)
+        print("PROBE \(label): session \(held) all \(all) current \(current) unfinished \(unfinished)")
+    }
+
+    /// The test before S7 (buy, lapse, tear down), then S7's set-up and purchase, many times.
+    func testProbe_s7PurchaseAfterAUsedTrial() async throws {
+        var failures = 0
+        for i in 1...60 {
+            if i > 1 { try await setUp() }
+            let first = try await makeManager()
+            try await waitForTrialOnOffer(first)
+            try await buy(on: first)
+            try await lapse(first)
+            await first.loadProduct()
+            try await tearDown()
+
+            try await setUp()
+            let manager = try await makeManager()
+            manager.startObservingUpdates()
+            await dump("cycle \(i) before")
+            let bought = await manager.purchase()
+            await dump("cycle \(i) after returned \(bought)")
+            if !bought {
+                failures += 1
+                for _ in 0..<50 where manager.status != .trial {
+                    try await Task.sleep(for: .milliseconds(100))
+                    await manager.refreshEntitlements()
+                }
+                await dump("cycle \(i) 5 s later status \(manager.status)")
+            }
+            try await tearDown()
+        }
+        print("PROBE failures \(failures) of 60")
+    }
+
     // MARK: - Helpers
 
     /// What a purchase came to, for a failure message.

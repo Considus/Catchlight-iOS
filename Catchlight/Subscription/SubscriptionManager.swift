@@ -295,10 +295,15 @@ final class SubscriptionManager {
             let result = try await annual.purchase()
             switch result {
             case .success(let verification):
+                let t = verification.unsafePayloadValue
+                print("PROBE success verified=\(verification)".prefix(60),
+                      "id \(t.id) original \(t.originalID) bought \(t.purchaseDate) expires \(String(describing: t.expirationDate)) revoked \(String(describing: t.revocationDate)) now \(Date())")
+                if case .unverified(_, let why) = verification { print("PROBE unverified \(why)") }
                 if case .verified(let txn) = verification {
                     await txn.finish()
                 }
                 await refreshEntitlements()
+                print("PROBE after refresh status \(status)")
                 if status.isEntitled && status != .unknown { return true }
                 // StoreKit can report success and hand back an old expired or refunded
                 // transaction, or one that fails verification. Say so, never nothing.
@@ -316,6 +321,7 @@ final class SubscriptionManager {
                 return false
             }
         } catch {
+            print("PROBE threw \(String(reflecting: error)) now \(Date())")
             lastError = String(localized: "Purchase couldn't complete. Please try again.")
             return false
         }
