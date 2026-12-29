@@ -84,6 +84,50 @@ final class PaywallDraftPreservationTests: XCTestCase {
         XCTAssertNil(app.pendingEntitledSave)
     }
 
+    // MARK: - Access recovering on its own (an approved Ask to Buy, a bank check)
+
+    /// The paywall was asked for but never appeared (another cover was up), so no
+    /// `onDismiss` will run: recovery itself has to save the draft. No view is hosted here.
+    func testRecoveredFromLapse_savesTheHeldDraft_withNoSheetToDismiss() async throws {
+        let (app, store) = await makeUnlocked(status: .lapsed)
+        let draft = Take(blocks: [.textLine("approved before the paywall showed")])
+        XCTAssertEqual(app.commitEditedTake(draft), .heldForPaywall)
+
+        app.subscription.forceStatusForTesting(.subscribed)
+        app.subscription.onRecoveredFromLapse?()
+
+        XCTAssertFalse(app.ui.isPaywallPresented)
+        XCTAssertEqual(try store.allTakes().map(\.id), [draft.id])
+        XCTAssertNil(app.pendingEntitledSave)
+    }
+
+    /// While locked there is nowhere to save to, and resolving would drop the draft.
+    func testRecoveredFromLapse_whileLocked_keepsTheHeldDraft() async throws {
+        let (app, store) = await makeUnlocked(status: .lapsed)
+        let draft = Take(blocks: [.textLine("still held")])
+        XCTAssertEqual(app.commitEditedTake(draft), .heldForPaywall)
+        app.relock()
+
+        app.subscription.forceStatusForTesting(.subscribed)
+        app.subscription.onRecoveredFromLapse?()
+
+        XCTAssertEqual(app.pendingEntitledSave?.id, draft.id)
+        XCTAssertTrue(try store.allTakes().isEmpty)
+    }
+
+    /// The manager owns the recovery hook, so the hook must not own the manager.
+    func testRecoveryHook_doesNotKeepTheSubscriptionManagerAlive() {
+        weak var released: SubscriptionManager?
+        autoreleasepool {
+            let subscription = SubscriptionManager()
+            released = subscription
+            _ = AppModel(needsOnboarding: false, initialStore: InMemoryTakeStore(),
+                         session: SessionController(), makeStoreFromKeys: { _ in InMemoryTakeStore() },
+                         unlockKeys: testUnlockKeys, lockState: .locked, subscription: subscription)
+        }
+        XCTAssertNil(released)
+    }
+
     func testResolveWithNothingHeld_isANoOp() async throws {
         let (app, store) = await makeUnlocked(status: .subscribed)
         app.resolvePendingEntitledSave()
