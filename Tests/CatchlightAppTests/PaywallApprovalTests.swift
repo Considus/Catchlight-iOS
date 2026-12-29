@@ -10,6 +10,10 @@
 //  the testing session (see RefundRequestTests). With no product, that fails on CI and
 //  skips on a Mac.
 //
+//  A testing session's first approval can be slow: on CI's iOS 18.5 simulator the app
+//  heard about it 22 seconds late. So one approval is run through before the first test,
+//  and each test leaves the store empty with the trial on offer again.
+//
 
 #if canImport(Catchlight)
 import XCTest
@@ -25,6 +29,8 @@ final class PaywallApprovalTests: XCTestCase {
     private var session: SKTestSession!
     private var window: UIWindow?
     private var conflictDirectory: URL!
+    private var approvedAPurchase = false
+    private static var storeIsWarm = false
 
     override func setUp() async throws {
         let config = URL(fileURLWithPath: #filePath)
@@ -33,17 +39,23 @@ final class PaywallApprovalTests: XCTestCase {
         session = try SKTestSession(contentsOf: config)
         session.resetToDefaultState()
         session.disableDialogs = true
-        session.clearTransactions()
+        await emptyTheStore()
         conflictDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("paywall-approval-\(UUID().uuidString)", isDirectory: true)
+        approvedAPurchase = false
+        if !Self.storeIsWarm { try await warmTheStore() }
     }
 
     override func tearDown() async throws {
         window?.isHidden = true
         window?.rootViewController = nil
         window = nil
+        // An approval still on its way would otherwise land in the next test.
+        if approvedAPurchase {
+            await waitForStore("the store holds the approved purchase") { await self.storeHoldsAPurchase() }
+        }
         session?.resetToDefaultState()   // Ask to Buy off for whoever runs next
-        session?.clearTransactions()
+        await emptyTheStore()
         session = nil
         try? FileManager.default.removeItem(at: conflictDirectory)
     }
@@ -57,7 +69,7 @@ final class PaywallApprovalTests: XCTestCase {
         XCTAssertTrue(sheetIsUp, "a pending purchase must leave the paywall open")
         XCTAssertTrue(try store.allTakes().isEmpty)
 
-        try session.approveAskToBuyTransaction(identifier: try pendingIdentifier())
+        try approvePendingPurchase()
 
         try await wait("the approved purchase closes the paywall (\(state(of: app)))") { !sheetIsUp }
         try await wait("the held draft is saved") { (try? store.allTakes().map(\.id)) == [draft.id] }
@@ -107,7 +119,7 @@ final class PaywallApprovalTests: XCTestCase {
 
         app.relock()
         try await wait("the lock screen replaces the paywall") { !sheetIsUp }
-        try session.approveAskToBuyTransaction(identifier: try pendingIdentifier())
+        try approvePendingPurchase()
         try await wait("approval reaches the locked app") { app.subscription.status == .trial }
 
         await app.attemptUnlock()
@@ -132,7 +144,7 @@ final class PaywallApprovalTests: XCTestCase {
         let draft = Take(blocks: [.textLine("typed while the trial ran out")])
         XCTAssertEqual(app.commitEditedTake(draft), .heldForPaywall)
         try await requestPurchase(app)
-        try session.approveAskToBuyTransaction(identifier: try pendingIdentifier())
+        try approvePendingPurchase()
 
         try await wait("the held draft is saved") { (try? store.allTakes().map(\.id)) == [draft.id] }
         XCTAssertNil(app.pendingEntitledSave)
@@ -224,12 +236,69 @@ final class PaywallApprovalTests: XCTestCase {
                       "StoreKit holds no purchase awaiting approval").identifier
     }
 
-    private func wait(_ what: String, file: StaticString = #filePath, line: UInt = #line,
+    private func approvePendingPurchase() throws {
+        try session.approveAskToBuyTransaction(identifier: try pendingIdentifier())
+        approvedAPurchase = true
+    }
+
+    /// The message is built after the wait, so it shows the state that failed.
+    private func wait(_ what: @autoclosure () -> String, file: StaticString = #filePath, line: UInt = #line,
                       until condition: () -> Bool) async throws {
         for _ in 0..<100 where !condition() {
             try await Task.sleep(for: .milliseconds(100))
         }
-        XCTAssertTrue(condition(), what, file: file, line: line)
+        XCTAssertTrue(condition(), what(), file: file, line: line)
+    }
+
+    // MARK: - The testing store
+
+    /// One approval from start to finish, through the app's own manager, with far longer
+    /// allowed than a test gives. It asserts nothing about the app: the tests do that.
+    private func warmTheStore() async throws {
+        session.askToBuyEnabled = true
+        let name = "catchlight.tests.warm.\(UUID().uuidString)"
+        let manager = SubscriptionManager(defaults: UserDefaults(suiteName: name)!)
+        await manager.loadProduct()
+        guard manager.annual != nil else { return }   // Not connected: `hostLapsedApp` fails or skips.
+        // Read the store first: `.unknown` counts as entitled, so it can't be waited on.
+        await manager.refreshEntitlements()
+        XCTAssertEqual(manager.status, .lapsed)
+        manager.startObservingUpdates()
+        await manager.purchase()
+        let began = Date()
+        try session.approveAskToBuyTransaction(identifier: try pendingIdentifier())
+        await waitForStore("the warm-up approval reaches the app", seconds: 120) { manager.status == .trial }
+        print("warm-up approval reached the app after \(Int(Date().timeIntervalSince(began))) s")
+        await emptyTheStore()
+        session.askToBuyEnabled = false
+        Self.storeIsWarm = true
+    }
+
+    /// `clearTransactions()` can return before the store has caught up.
+    private func emptyTheStore() async {
+        session?.clearTransactions()
+        await waitForStore("the store is empty, with the trial on offer") {
+            if await self.storeHoldsAPurchase() { return false }
+            let product = try? await Product.products(for: [SubscriptionManager.annualProductID]).first
+            guard let subscription = product?.subscription else { return true }   // Not connected.
+            return await subscription.isEligibleForIntroOffer
+        }
+    }
+
+    private func storeHoldsAPurchase() async -> Bool {
+        for await _ in Transaction.currentEntitlements { return true }
+        return false
+    }
+
+    private func waitForStore(_ what: String, seconds: TimeInterval = 60, file: StaticString = #filePath,
+                              line: UInt = #line, until condition: () async -> Bool) async {
+        let deadline = Date().addingTimeInterval(seconds)
+        var met = await condition()
+        while !met && Date() < deadline {
+            try? await Task.sleep(for: .milliseconds(200))
+            met = await condition()
+        }
+        XCTAssertTrue(met, what, file: file, line: line)
     }
 }
 #endif
