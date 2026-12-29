@@ -378,7 +378,8 @@ final class SubscriptionManager {
         // A UI test run has no purchase, and the message only appears once StoreKit answers.
         // With the lookup slowed by 8 s the UI test's 5 s wait fails; on CI a StoreKit call
         // has taken 336 s (a unit test's first call, run 43302423757). Answer "no purchase"
-        // at once here; the lookup itself is covered by the unit tests.
+        // at once here; the lookup itself is covered by the unit tests. The saved switch
+        // (`applyForceSubscribedSwitch`) pins the status too, so it gets the same answer.
         if statusIsForcedForTesting { return await requestRefund(latestTransactionID: { nil }) { _ in .success } }
         #endif
         return await requestRefund { id in
@@ -408,13 +409,43 @@ final class SubscriptionManager {
     }
 
     #if DEBUG
-    /// Test-only escape hatch — UI tests set a deterministic status without
-    /// touching StoreKit. Compiled out of Release builds. Once forced, the
+    /// Test-only escape hatch: UI tests and the saved switch below set a deterministic
+    /// status without touching StoreKit. Compiled out of Release builds. Once forced, the
     /// status is pinned: `refreshEntitlements()` becomes a no-op for the run.
-    private var statusIsForcedForTesting = false
+    private(set) var statusIsForcedForTesting = false
     func forceStatusForTesting(_ value: SubscriptionStatus) {
         statusIsForcedForTesting = true
         status = value
+    }
+
+    /// Launch arguments that turn the saved "treat this install as subscribed" switch on and
+    /// off, for testing the whole app on a device with its real library, sync and Keychain,
+    /// which `--uitesting` replaces. Off by default and compiled out of Release builds.
+    static let forceSubscribedArgument = "--force-subscribed"
+    static let clearForceSubscribedArgument = "--clear-force-subscribed"
+    static let forceSubscribedDefaultsKey = "catchlight.debug.forceSubscribed"
+
+    /// Called once at launch, before the first `refreshEntitlements()`. The choice is saved, so
+    /// it holds when the app is next opened from the Home Screen, with no arguments. Given
+    /// both arguments, off wins.
+    func applyForceSubscribedSwitch(arguments: [String] = ProcessInfo.processInfo.arguments) {
+        if arguments.contains(Self.clearForceSubscribedArgument) {
+            defaults.removeObject(forKey: Self.forceSubscribedDefaultsKey)
+        } else if arguments.contains(Self.forceSubscribedArgument) {
+            defaults.set(true, forKey: Self.forceSubscribedDefaultsKey)
+        }
+        guard defaults.bool(forKey: Self.forceSubscribedDefaultsKey) else { return }
+        forceStatusForTesting(.subscribed)
+        statusIsForcedBySavedSwitch = true
+    }
+
+    private var statusIsForcedBySavedSwitch = false
+
+    /// Logs that the switch is on, so a device log is never mistaken for a real purchase.
+    /// Called at every launch, after the Launch line, so it sits under the run it describes.
+    func recordForceSubscribedSwitch(log: DiagnosticsLog = .shared) {
+        guard statusIsForcedBySavedSwitch else { return }
+        log.record(.subscriptionForced)
     }
     #endif
 

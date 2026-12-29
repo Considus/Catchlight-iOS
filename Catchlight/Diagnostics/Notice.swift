@@ -100,6 +100,9 @@ enum NoticeCode: Int, CaseIterable {
     case cloudFolderCheckFailed = 926       // The cloud folder bookmark didn't resolve on a check, with the system error and the error under it (the user sees 106 only if every re-check fails).
     case storeEnvironment = 927             // Which store the app talks to (Xcode, Sandbox or Production), from the latest Annual transaction; at launch and whenever it changes.
     case subscriptionTransaction = 928      // One Annual subscription purchase or renewal: period, offer type, id and payment mode, price and store; no transaction id. Newest 12 at a run's first entitlement check, then each new one. Debug builds only.
+    #if DEBUG
+    case subscriptionForced = 929           // The subscription status is forced to subscribed by the test switch, not a purchase; at every launch while it is on. Debug builds only.
+    #endif
 }
 
 /// One line for the diagnostics log. Build it, then `DiagnosticsLog.shared.record(_:)`.
@@ -137,6 +140,9 @@ enum Notice: Equatable {
     case cloudFolderCheckFailed(domain: String, code: Int, underlying: String)
     case storeEnvironment(String)
     case subscriptionTransaction(SubscriptionHistoryEntry)
+    #if DEBUG
+    case subscriptionForced
+    #endif
 
     /// The platform part of the reference. The Mac app uses "CCMOS".
     static let platform = "CCIOS"
@@ -181,6 +187,9 @@ enum Notice: Equatable {
         case .cloudFolderCheckFailed: return .cloudFolderCheckFailed
         case .storeEnvironment: return .storeEnvironment
         case .subscriptionTransaction: return .subscriptionTransaction
+        #if DEBUG
+        case .subscriptionForced: return .subscriptionForced
+        #endif
         case .takesQuarantined: return .takesQuarantined
         case .capturesUnopenable: return .capturesUnopenable
         case .spotlightReindexSkipped: return .spotlightReindexSkipped
@@ -337,6 +346,10 @@ enum Notice: Equatable {
             return "Store environment: \(environment) (from the latest Annual transaction)"
         case .subscriptionTransaction(let entry):
             return "Subscription transaction: \(entry.summary)"
+        #if DEBUG
+        case .subscriptionForced:
+            return "Subscription status FORCED to subscribed by the test switch (not a purchase)"
+        #endif
         }
     }
 
