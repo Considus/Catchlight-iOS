@@ -144,7 +144,9 @@ final class SubscriptionStoreKitTests: XCTestCase {
         XCTAssertEqual(PaywallView.heading(for: manager), "Start free,\nkeep your thoughts,\nprivately.")
     }
 
-    func testHeading_trialUsedUp_dropsStartFree() async throws {
+    /// Named S6 so it runs after S2: XCTest orders by name, and a used-up trial can
+    /// still read as used in the next test.
+    func testS6_heading_trialUsedUp_dropsStartFree() async throws {
         let manager = try await makeManager()
         try await buy(on: manager)
         try await lapse(manager)

@@ -108,8 +108,8 @@ struct PaywallView: View {
     // MARK: - Sections
 
     private var hero: some View {
-        // Owner-chosen conversion heading (2026-06-21): leads with the free trial
-        // and the core privacy promise. Three clauses, one per line, for rhythm.
+        // Owner-chosen conversion heading (2026-06-21): the core privacy promise, led
+        // by the free trial while it is on offer. One clause per line, for rhythm.
         Text(Self.heading(for: manager))
             .ckDisplay(size: 38, relativeTo: nil)
             .lineSpacing(CatchlightFont.tightLeading(size: 38))
