@@ -96,20 +96,19 @@ final class SubscriptionManager {
         }
     }
 
-    /// Fetch the annual product metadata from the App Store (cached). The
-    /// paywall calls this on appear; safe to call repeatedly.
+    /// Fetch the annual product metadata from the App Store (cached) and re-read
+    /// trial eligibility. The paywall calls this on appear; safe to call repeatedly.
     func loadProduct() async {
-        if annual != nil { return }
-        do {
-            let products = try await Product.products(for: [Self.annualProductID])
-            annual = products.first
-            // `isEligibleForIntroOffer` is an async StoreKit property on the
-            // current SDK — resolve it once here and cache, so the paywall's
-            // synchronous view code can read it.
-            introOfferEligible = await annual?.subscription?.isEligibleForIntroOffer ?? false
-        } catch {
-            lastError = String(localized: "Couldn't reach the App Store. Check your connection.")
+        if annual == nil {
+            do {
+                annual = try await Product.products(for: [Self.annualProductID]).first
+            } catch {
+                lastError = String(localized: "Couldn't reach the App Store. Check your connection.")
+            }
         }
+        // Read every time: using the trial ends eligibility while the app is running.
+        // It's an async StoreKit property, cached for the paywall's synchronous view code.
+        introOfferEligible = await annual?.subscription?.isEligibleForIntroOffer ?? false
     }
 
     /// Cached at `loadProduct()` time (the underlying StoreKit property is async).

@@ -124,6 +124,18 @@ final class SubscriptionStoreKitTests: XCTestCase {
         XCTAssertEqual(spotlight.indexed, [take.id], "Spotlight is rebuilt")
     }
 
+    /// The product is already loaded when the trial is bought, as on a running app.
+    func testS6_trialUsedUp_isNotOfferedAgain() async throws {
+        let manager = try await makeManager()
+        try await buy(on: manager)
+        try await lapse(manager)
+
+        // The paywall loads the product again when it appears.
+        await manager.loadProduct()
+
+        XCTAssertFalse(manager.isEligibleForIntroOffer, "the trial is used up, so none is offered")
+    }
+
     // MARK: - S7 refund
 
     func testS7_refundWhileRunning_lapsesThroughTransactionUpdates_deletingNothing() async throws {
