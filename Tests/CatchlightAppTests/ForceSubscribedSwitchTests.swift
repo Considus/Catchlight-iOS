@@ -35,10 +35,21 @@ final class ForceSubscribedSwitchTests: XCTestCase {
         try? FileManager.default.removeItem(at: logURL)
     }
 
+    /// The app's launch order: the switch, then the Launch line, then the forced line.
     private func launch(_ arguments: String...) -> SubscriptionManager {
         let manager = SubscriptionManager(defaults: defaults)
-        manager.applyForceSubscribedSwitch(arguments: ["Catchlight"] + arguments, log: log)
+        manager.applyForceSubscribedSwitch(arguments: ["Catchlight"] + arguments)
+        log.recordLaunch(defaults: defaults, build: "1.0 (test)", systemVersion: "18.0", deviceModel: "test")
+        manager.recordForceSubscribedSwitch(log: log)
         return manager
+    }
+
+    /// The log's Launch and forced lines, oldest first. Anything else is left out.
+    private var launchAndForcedLines: [String] {
+        log.entries().map(\.message).compactMap { message in
+            if message.hasPrefix("Launch ") { return "Launch" }
+            return message == forcedLine ? message : nil
+        }
     }
 
     private func assertNotForced(_ manager: SubscriptionManager, line: UInt = #line) {
@@ -49,7 +60,15 @@ final class ForceSubscribedSwitchTests: XCTestCase {
 
     func testDefault_isOff() {
         assertNotForced(launch())
-        XCTAssertEqual(log.entries().map(\.message), [])
+        XCTAssertEqual(launchAndForcedLines, ["Launch"])
+    }
+
+    /// `--uitesting` pins a status too, but the forced line is only about the saved switch.
+    func testStatusForcedByAUITest_isNotLoggedAsTheSwitch() {
+        let manager = SubscriptionManager(defaults: defaults)
+        manager.forceStatusForTesting(.subscribed)
+        manager.recordForceSubscribedSwitch(log: log)
+        XCTAssertEqual(launchAndForcedLines, [])
     }
 
     func testOn_isSubscribed_andTheRealStatusReadCannotUndoIt() async {
@@ -59,17 +78,18 @@ final class ForceSubscribedSwitchTests: XCTestCase {
         XCTAssertEqual(manager.status, .subscribed)
     }
 
-    func testOn_survivesARelaunchWithNoArguments_andIsLoggedEveryLaunch() {
+    /// Each forced line sits under its own Launch line, so a log shows which runs were forced.
+    func testOn_survivesARelaunchWithNoArguments_andIsLoggedUnderEveryLaunch() {
         _ = launch("--force-subscribed")
         XCTAssertEqual(launch().status, .subscribed)
-        XCTAssertEqual(log.entries().map(\.message), [forcedLine, forcedLine])
+        XCTAssertEqual(launchAndForcedLines, ["Launch", forcedLine, "Launch", forcedLine])
     }
 
     func testOff_returnsToTheRealStatus_andStaysOff() {
         XCTAssertEqual(launch("--force-subscribed").status, .subscribed)
         assertNotForced(launch("--clear-force-subscribed"))
         assertNotForced(launch())
-        XCTAssertEqual(log.entries().map(\.message), [forcedLine])
+        XCTAssertEqual(launchAndForcedLines, ["Launch", forcedLine, "Launch", "Launch"])
     }
 
     func testBothArguments_offWins() {
