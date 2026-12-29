@@ -255,6 +255,8 @@ final class SubscriptionStoreKitTests: XCTestCase {
         XCTAssertEqual(manager.lastError, couldNotComplete, "never silent: \(describe(closes, manager))")
 
         // The message above must come from a purchase that succeeded, not one that threw.
+        // Cleared first: the store refuses to sell again while it holds that purchase.
+        session.clearTransactions()
         let result = try await XCTUnwrap(manager.annual).purchase()
         guard case .success(.unverified) = result else {
             return XCTFail("the store no longer answers with an unverified success: \(result)")
