@@ -242,9 +242,11 @@ final class PaywallApprovalTests: XCTestCase {
     }
 
     /// The message is built after the wait, so it shows the state that failed.
+    /// Allows up to a minute, as `waitForStore` does: the testing store on iOS 18.5 has
+    /// taken 9.9 s to deliver an approval on a passing CI run.
     private func wait(_ what: @autoclosure () -> String, file: StaticString = #filePath, line: UInt = #line,
                       until condition: () -> Bool) async throws {
-        for _ in 0..<100 where !condition() {
+        for _ in 0..<600 where !condition() {
             try await Task.sleep(for: .milliseconds(100))
         }
         XCTAssertTrue(condition(), what(), file: file, line: line)
