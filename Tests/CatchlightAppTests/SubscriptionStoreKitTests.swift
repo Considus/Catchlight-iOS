@@ -87,8 +87,10 @@ final class SubscriptionStoreKitTests: XCTestCase {
         await relaunched.refreshEntitlements()
         XCTAssertEqual(relaunched.status, .trial, "entitled at launch without a tap")
 
+        let before = await storeReads()
         let closes = await relaunched.restore()
-        XCTAssertTrue(closes, "Restore closes the paywall: \(describe(closes, relaunched, call: "restore()"))")
+        let reads = closes ? "" : "before the restore: \(before). \(await storeReadsNowAndLater())"
+        XCTAssertTrue(closes, "Restore closes the paywall: \(describe(closes, relaunched, call: "restore()")) \(reads)")
         XCTAssertNil(relaunched.lastError)
     }
 
@@ -337,8 +339,40 @@ final class SubscriptionStoreKitTests: XCTestCase {
            await Transaction.latest(for: SubscriptionManager.annualProductID) == nil {
             throw XCTSkip("StoreKit isn't connected to the testing session. Run again.")
         }
-        XCTAssertTrue(bought, "purchase failed: \(manager.lastError ?? "no error")")
+        let reads = bought ? "" : await storeReadsNowAndLater()
+        XCTAssertTrue(bought, "purchase failed: \(describe(bought, manager)) \(reads)")
         try await expect(manager, becomes: .trial)
+    }
+
+    /// What StoreKit answers over the next few seconds, for a failure message. An answer
+    /// that comes back was only late; one that stays empty is gone.
+    private func storeReadsNowAndLater() async -> String {
+        var reads: [String] = []
+        var waited = 0.0
+        for delay in [0.0, 0.5, 0.5, 1.0, 2.0] {
+            try? await Task.sleep(for: .seconds(delay))
+            waited += delay
+            reads.append("after \(waited) s: \(await storeReads())")
+        }
+        return reads.joined(separator: "; ")
+    }
+
+    /// The test store's own record beside what StoreKit tells the app.
+    private func storeReads() async -> String {
+        var entitled: [String] = []
+        for await result in Transaction.currentEntitlements {
+            entitled.append(summary(of: result))
+        }
+        let latest = await Transaction.latest(for: SubscriptionManager.annualProductID).map { summary(of: $0) }
+        let held = session.allTransactions().map(\.identifier)
+        return "test store holds \(held), currentEntitlements \(entitled), latest \(latest ?? "none")"
+    }
+
+    private func summary(of result: VerificationResult<StoreKit.Transaction>) -> String {
+        let transaction = result.unsafePayloadValue
+        let verified = if case .verified = result { "verified" } else { "unverified" }
+        return "id \(transaction.id) \(verified) expires \(String(describing: transaction.expirationDate)) "
+            + "revoked \(String(describing: transaction.revocationDate))"
     }
 
     /// Buys again once the trial has expired. On iOS 27.3 the test store sometimes hands the
