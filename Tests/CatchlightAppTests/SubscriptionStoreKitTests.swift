@@ -76,7 +76,7 @@ final class SubscriptionStoreKitTests: XCTestCase {
         XCTAssertEqual(relaunched.status, .trial, "entitled at launch without a tap")
 
         let closes = await relaunched.restore()
-        XCTAssertTrue(closes, "Restore closes the paywall: \(relaunched.lastError ?? "no error")")
+        XCTAssertTrue(closes, "Restore closes the paywall: \(describe(closes, relaunched, call: "restore()"))")
         XCTAssertNil(relaunched.lastError)
     }
 
@@ -265,13 +265,13 @@ final class SubscriptionStoreKitTests: XCTestCase {
 
     // MARK: - Helpers
 
-    /// What a purchase came to, for a failure message.
-    private func describe(_ returned: Bool, _ manager: SubscriptionManager) -> String {
+    /// What a purchase or restore came to, for a failure message.
+    private func describe(_ returned: Bool, _ manager: SubscriptionManager, call: String = "purchase()") -> String {
         let transactions = session.allTransactions()
             .sorted { $0.identifier < $1.identifier }
             .map { "[id \($0.identifier) bought \($0.purchaseDate) expires \(String(describing: $0.expirationDate)) cancelled \(String(describing: $0.cancelDate))]" }
             .joined(separator: " ")
-        return "purchase() returned \(returned), status \(manager.status), "
+        return "\(call) returned \(returned), status \(manager.status), "
             + "lastError \(manager.lastError ?? "none"), transactions \(transactions)"
     }
 
