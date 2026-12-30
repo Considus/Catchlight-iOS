@@ -14,7 +14,7 @@ was built.
 `install` refuses a commit that is not on origin/main. The line for Mark to paste into
 Terminal runs main's copy of this script, from any folder, against a fresh clone:
 
-    curl -fsSL https://raw.githubusercontent.com/Considus/Catchlight-iOS/main/scripts/device/device.py | python3 -I - install --ref <full commit SHA>
+    curl -fsSL https://raw.githubusercontent.com/Considus/Catchlight-iOS/refs/heads/main/scripts/device/device.py | python3 -I - install --ref <full commit SHA>
 
 `logs` copies the diagnostics log out of the app's container and writes it as the
 same readable text the in-app Export produces. `--crashes` adds any Catchlight
@@ -206,14 +206,15 @@ def installed_build(device):
 def fresh_clone():
     """A new clone from GitHub, deleted when the script ends.
 
-    A checkout on this Mac can hold settings or hooks that git would run. This one
-    can't. Pull request heads come too, so the installed build's commit is known even
-    when its branch was squash-merged and deleted.
+    A checkout on this Mac can hold its own settings or hooks that git would run. This
+    one starts with neither, and turns off hooks set in Mark's global git settings (the
+    rest of those settings still apply). Pull request heads come too, so the installed
+    build's commit is known even when its branch was squash-merged and deleted.
     """
     os.makedirs(BUILD_ROOT, exist_ok=True)
     folder = tempfile.mkdtemp(prefix="repo-", dir=BUILD_ROOT)
     atexit.register(shutil.rmtree, folder, ignore_errors=True)
-    run(["git", "clone", "--quiet", "--no-checkout",
+    run(["git", "clone", "--quiet", "--no-checkout", "--config", "core.hooksPath=/dev/null",
          "--config", "remote.origin.fetch=+refs/pull/*/head:refs/remotes/pull/*", REPO_URL, folder],
         CLONE_TIMEOUT, cwd=folder, label="git clone")
     return folder
@@ -277,15 +278,18 @@ def check_on_main(root, sha, args):
     """Refuse a commit that is not on GitHub's main, unless Mark has agreed to that build.
 
     A build runs the commit's own build scripts inside Mark's login, so an unmerged
-    commit would run there before its review. The caller has just fetched origin.
+    commit would run there before its review. The caller has just fetched origin, and
+    passes the full SHA. Only main's own line counts: a merge commit also brings in the
+    pull request's in-between commits, which main never stood at.
     """
     # The full ref name, so a local branch or a tag called "origin/main" can't stand in for it.
-    on_main = run(["git", "-C", root, "merge-base", "--is-ancestor", sha, "refs/remotes/origin/main"],
-                  GIT_TIMEOUT, label="git on main", check=False)[0] == 0
-    if on_main:
+    code, on_main = run(["git", "-C", root, "rev-list", "--first-parent", "refs/remotes/origin/main"],
+                        GIT_TIMEOUT, label="git on main", check=False)
+    if code == 0 and sha in on_main.split():
         return
     if not args.not_on_main_approved:
-        raise Failure(f"{sha} is not on origin/main, so it has not been merged. Nothing was built. "
+        raise Failure(f"{sha} is not one of origin/main's own commits, so that exact code was "
+                      "never on main. Nothing was built. "
                       "Ask Mark, then run again with --not-on-main-approved.")
     print(f"[approved] {sha} is not on origin/main; Mark approved the install")
 
@@ -295,8 +299,10 @@ def install_locked(args):
     udid = device["hardwareProperties"]["udid"]
     root = repo_root()
     run(["git", "-C", root, "fetch", "--quiet", "origin"], GIT_TIMEOUT, label="git fetch")
-    # ^{commit} so an annotated tag resolves to the commit the stamp script will see.
-    sha = run(["git", "-C", root, "rev-parse", "--short", f"{args.ref}^{{commit}}"], GIT_TIMEOUT,
+    # ^{commit} so an annotated tag resolves to the commit the stamp script will see. The full
+    # SHA, for every check and the build: a tag named like a short one would be used instead.
+    sha = run(["git", "-C", root, "rev-parse", "--verify", "--end-of-options",
+               f"{args.ref}^{{commit}}"], GIT_TIMEOUT,
               label="git rev-parse").strip()
     print(f"target: {args.ref} at {sha}")
     check_on_main(root, sha, args)
@@ -304,7 +310,7 @@ def install_locked(args):
     print(f"building {sha}")
 
     run(["git", "-C", root, "worktree", "prune"], GIT_TIMEOUT, label="git worktree prune")
-    work = tempfile.mkdtemp(prefix=f"device-{sha}-", dir=BUILD_ROOT)
+    work = tempfile.mkdtemp(prefix=f"device-{sha[:9]}-", dir=BUILD_ROOT)
     src = os.path.join(work, "src")
     # A fresh derived-data folder per run is what applies the git-SHA stamp
     # (an incremental build leaves it at "1").
@@ -346,15 +352,32 @@ def install_locked(args):
 
 
 def same_build(stamp, sha):
-    """True when the phone's stamp and a short SHA name the same commit.
+    """True when the phone's stamp and a SHA name the same commit.
 
-    Both are abbreviations, and git lengthens one when a shorter form stops being
+    A stamp is an abbreviation, and git lengthens one when a shorter form stops being
     unique, so compare by prefix rather than as strings. A "+dirty" stamp never matches.
     """
     if not stamp or not sha or "+" in stamp:
         return False
     a, b = stamp.lower(), sha.lower()
     return min(len(a), len(b)) >= 7 and (a.startswith(b) or b.startswith(a))
+
+
+def stamp_commit(root, stamp):
+    """The full SHA of the one commit a build stamp names, or None.
+
+    A stamp is a short SHA. This looks it up among commits only, so a tag or branch
+    with the same name can't stand in for it. Anything shorter than git's 7 characters,
+    such as the "1" of a build from before stamps, names no commit.
+    """
+    if not re.fullmatch(r"[0-9a-f]{7,40}", stamp):
+        return None
+    found = run(["git", "-C", root, "rev-parse", f"--disambiguate={stamp}"], GIT_TIMEOUT,
+                label="git find stamp", check=False)[1].split()
+    commits = [o for o in found
+               if run(["git", "-C", root, "cat-file", "-t", o], GIT_TIMEOUT,
+                      label="git cat-file", check=False)[1].strip() == "commit"]
+    return commits[0] if len(commits) == 1 else None
 
 
 def check_against_phone(root, device, sha, args):
@@ -377,10 +400,8 @@ def check_against_phone(root, device, sha, args):
     # data. Installing fresh over those builds is the Mac rule only.
     dirty = shown_stamp.endswith("+dirty")
     stamp = shown_stamp[:-len("+dirty")] if dirty else shown_stamp
-    known = stamp != "1" and run(
-        ["git", "-C", root, "cat-file", "-e", f"{stamp}^{{commit}}"], GIT_TIMEOUT,
-        label="git cat-file", check=False)[0] == 0
-    if not known:
+    installed = stamp_commit(root, stamp)
+    if installed is None:
         if not args.data_change_approved:
             what = ("is stamped '1', from before build stamps, so its commit" if stamp == "1"
                     else f"({shown_stamp}) is not a commit this repo knows, so it")
@@ -391,7 +412,7 @@ def check_against_phone(root, device, sha, args):
         return
     # A dirty build of the target commit is not a downgrade: only its local edits differ.
     older = not (dirty and same_build(stamp, sha)) and run(
-        ["git", "-C", root, "merge-base", "--is-ancestor", sha, stamp], GIT_TIMEOUT,
+        ["git", "-C", root, "merge-base", "--is-ancestor", sha, installed], GIT_TIMEOUT,
         label="git merge-base", check=False)[0] == 0
     if older and not args.allow_downgrade:
         raise Failure(f"{sha} is older than the phone's {stamp}: installing it is a downgrade onto "
@@ -399,9 +420,9 @@ def check_against_phone(root, device, sha, args):
                       "Ask Mark, then run again with --allow-downgrade.")
     # --no-renames lists a moved file under both its old and new path, so a file moved
     # out of a guarded folder still counts.
-    changed = run(["git", "-C", root, "diff", "--name-only", "--no-renames", stamp, sha], GIT_TIMEOUT,
-                  label="git diff names").split()
-    project = run(["git", "-C", root, "diff", stamp, sha, "--", "project.yml"], GIT_TIMEOUT,
+    changed = run(["git", "-C", root, "diff", "--name-only", "--no-renames", installed, sha],
+                  GIT_TIMEOUT, label="git diff names").split()
+    project = run(["git", "-C", root, "diff", installed, sha, "--", "project.yml"], GIT_TIMEOUT,
                   label="git diff project.yml")
     reasons = data_affecting(changed, project)
     if dirty:

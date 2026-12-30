@@ -155,14 +155,20 @@ class OnMain(unittest.TestCase):
 
         def commit(name):
             git("commit", "-q", "--allow-empty", "-m", name)
-            return git("rev-parse", "--short", "HEAD")
+            return git("rev-parse", "HEAD")
         git("init", "-q", "-b", "main")
         cls.older = commit("older")
-        cls.tip = commit("tip")
+        git("checkout", "-q", "-b", "pull-request")
+        cls.in_between = commit("in between")
+        git("checkout", "-q", "main")
+        git("merge", "-q", "--no-ff", "-m", "tip", "pull-request")
+        cls.tip = git("rev-parse", "HEAD")
         git("update-ref", "refs/remotes/origin/main", "HEAD")
         cls.unmerged = commit("unmerged")
         # A local branch with the remote's name must not count as main.
         git("update-ref", "refs/heads/origin/main", "HEAD")
+        # Nor may a tag named like the tip's short SHA stand in for the tip.
+        git("tag", git("rev-parse", "--short", cls.tip), cls.unmerged)
 
     def args(self, approved=False):
         return type("Args", (), {"ref": "x", "device": None, "dest": "/nonexistent/Catchlight.app",
@@ -176,6 +182,10 @@ class OnMain(unittest.TestCase):
     def test_an_unmerged_commit_is_refused(self):
         with self.assertRaisesRegex(device.Failure, "--not-on-main-approved"):
             device.check_on_main(self.repo, self.unmerged, self.args())
+
+    def test_a_merged_pull_requests_in_between_commit_is_refused(self):
+        with self.assertRaisesRegex(device.Failure, "--not-on-main-approved"):
+            device.check_on_main(self.repo, self.in_between, self.args())
 
     def test_marks_approval_lets_it_through(self):
         device.check_on_main(self.repo, self.unmerged, self.args(approved=True))
@@ -191,7 +201,7 @@ class OnMain(unittest.TestCase):
 
         def fake(cmd, *a, check=True, **k):
             calls.append(cmd)
-            code, out = (1, "") if "merge-base" in cmd else (0, self.unmerged)
+            code, out = (1, "") if "rev-list" in cmd else (0, self.unmerged)
             return out if check else (code, out)
         saved = {n: getattr(device, n) for n in ("run", "repo_root", "find_device", "check_against_phone")}
         device.run = fake
@@ -199,12 +209,38 @@ class OnMain(unittest.TestCase):
         device.find_device = lambda _wanted: {"hardwareProperties": {"udid": "u"}}
         device.check_against_phone = lambda *a: None
         try:
-            with self.assertRaisesRegex(device.Failure, "not on origin/main"):
+            with self.assertRaisesRegex(device.Failure, "--not-on-main-approved"):
                 device.install_locked(self.args())
         finally:
             for name, value in saved.items():
                 setattr(device, name, value)
         self.assertEqual([c for c in calls if "worktree" in c or c[0] != "git"], [])
+
+    def test_install_builds_the_full_sha_it_checked(self):
+        built = []
+        real = device.run
+
+        def fake(cmd, *a, **k):
+            if "worktree" in cmd and "add" in cmd:
+                built.append(cmd[-1])
+                raise device.Failure("stop before the build")
+            return real(["true"] if "fetch" in cmd else cmd, *a, **k)
+        stubs = {"run": fake, "repo_root": lambda: self.repo, "BUILD_ROOT": None,
+                 "find_device": lambda _wanted: {"hardwareProperties": {"udid": "u"}},
+                 "installed_build": lambda _device: None}
+        args = self.args()
+        args.ref = self.tip
+        with tempfile.TemporaryDirectory() as tmp:
+            saved = {n: getattr(device, n) for n in stubs}
+            for name, value in dict(stubs, BUILD_ROOT=tmp).items():
+                setattr(device, name, value)
+            try:
+                with self.assertRaisesRegex(device.Failure, "stop before the build"):
+                    device.install_locked(args)
+            finally:
+                for name, value in saved.items():
+                    setattr(device, name, value)
+        self.assertEqual(built, [self.tip])
 
 
 class PipedIntoPython(unittest.TestCase):
@@ -227,19 +263,30 @@ class PipedIntoPython(unittest.TestCase):
                     f.write("raise SystemExit('ran a planted file')\n")
             with open(device.__file__) as f:
                 source = f.read().split('if __name__ == "__main__":')[0]
+            # A hook from the global git settings must not run in the clone.
+            hooks, marker = os.path.join(tmp, "hooks"), os.path.join(tmp, "hook-ran")
+            os.mkdir(hooks)
+            with open(os.path.join(hooks, "post-checkout"), "w") as f:
+                f.write(f"#!/bin/sh\ntouch '{marker}'\n")
+            os.chmod(os.path.join(hooks, "post-checkout"), 0o755)
+            with open(os.path.join(tmp, "gitconfig"), "w") as f:
+                f.write(f"[core]\n\thooksPath = {hooks}\n")
             source += (f"REPO_URL = {remote!r}\nBUILD_ROOT = {os.path.join(tmp, 'build')!r}\n"
                        "root = repo_root()\n"
                        "refs = subprocess.run(['git', '-C', root, 'for-each-ref', '--format=%(refname)'],\n"
                        "                      capture_output=True, text=True, check=True).stdout.split()\n"
+                       "run(['git', '-C', root, 'worktree', 'add', '--detach', root + '/wt', 'origin/main'], 60)\n"
                        "print(json.dumps([root, refs]))\n")
             proc = subprocess.run([sys.executable, "-I", "-"], input=source, cwd=here,
-                                  capture_output=True, text=True)
+                                  capture_output=True, text=True,
+                                  env=dict(os.environ, GIT_CONFIG_GLOBAL=os.path.join(tmp, "gitconfig")))
             self.assertEqual(proc.returncode, 0, proc.stderr)
             root, refs = json.loads(proc.stdout.splitlines()[-1])
             self.assertEqual(os.path.dirname(root), os.path.join(tmp, "build"))
             self.assertIn("refs/remotes/origin/main", refs)
             self.assertIn("refs/remotes/pull/7", refs)
             self.assertFalse(os.path.exists(root))
+            self.assertFalse(os.path.exists(marker))
 
 
 class FreshInstall(unittest.TestCase):
@@ -267,7 +314,14 @@ class AgainstThePhone(unittest.TestCase):
             open(os.path.join(cls.repo, name + ".txt"), "w").write(name)
             git("add", "-A")
             git("commit", "-q", "-m", name)
-            setattr(cls, name, git("rev-parse", "--short", "HEAD"))
+            setattr(cls, name, git("rev-parse", "HEAD"))
+        # A tag named like B's short SHA, on a commit unrelated to either.
+        orphan = git("commit-tree", "-m", "orphan", git("rev-parse", "HEAD^{tree}"))
+        git("tag", cls.b[:7], orphan)
+
+    def test_a_stamp_names_its_commit_and_a_shorter_one_names_none(self):
+        self.assertEqual(device.stamp_commit(self.repo, self.b[:7]), self.b)
+        self.assertIsNone(device.stamp_commit(self.repo, self.b[:6]))
 
     def check(self, stamp, sha, **flags):
         saved = device.installed_build
@@ -280,7 +334,7 @@ class AgainstThePhone(unittest.TestCase):
 
     def test_an_older_build_than_the_phones_is_refused(self):
         with self.assertRaises(device.Failure) as caught:
-            self.check(self.b, self.a)
+            self.check(self.b[:7], self.a)
         self.assertIn("downgrade", str(caught.exception))
 
     def test_the_downgrade_flag_lets_it_through(self):
