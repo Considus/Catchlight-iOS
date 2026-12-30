@@ -184,6 +184,8 @@ struct DailiesView: View {
     /// keyboard is dropped before it presents (the established overlay-vs-keyboard
     /// pattern, [[catchlight-edit-in-place]]).
     @State private var editingReminder = false
+    /// A New Take arrived while the reminder sheet was up; it opens once the sheet closes.
+    @State private var takeArrivedUnderReminder = false
     /// The block to re-focus when the reminder picker closes — so editing returns to a
     /// clean keyboard-up state rather than a focus-desynced one (owner 2026-06-21 ghost
     /// toolbar). Captured when the picker opens.
@@ -452,7 +454,8 @@ struct DailiesView: View {
             // An edit is open (a widget's New Take can arrive mid-edit): save it, and the new
             // Take opens as it closes. A refused save keeps the typing in the editor instead.
             app.openAfterCurrentEdit(take)
-            saveInlineEdit()
+            // The reminder sheet writes to the open draft, so the swap waits for it to close.
+            if editingReminder { takeArrivedUnderReminder = true } else { saveInlineEdit() }
         }
         // Spotlight deep-link to the PINNED OBIE (Task 6.19, re-wired 2026-07-23):
         // the Obie is not a collection row, so the UIKit reveal path can't clear
@@ -559,7 +562,12 @@ struct DailiesView: View {
         // Reminder editor from the keyboard's slot-2 button (owner 2026-06-21): edit a
         // reminder Take's time/cadence, or add one to a note, in place — the same picker
         // the Focus row uses, applied straight to the editing draft.
-        .sheet(isPresented: $editingReminder) {
+        // `onDismiss` covers every way the sheet closes: Done, Cancel and a swipe.
+        .sheet(isPresented: $editingReminder, onDismiss: {
+            guard takeArrivedUnderReminder else { return }
+            takeArrivedUnderReminder = false
+            saveInlineEdit()
+        }) {
             reminderEditorSheet
         }
     }
@@ -617,7 +625,9 @@ struct DailiesView: View {
     /// returns and the editing state isn't left focus-desynced (owner 2026-06-21).
     private func closeReminderEditor() {
         editingReminder = false
-        editFocusedBlockID = reminderReturnFocus
+        // Not when a New Take is waiting: this editor is about to close, and focus handed
+        // back to it leaves the next one without a keyboard.
+        if !takeArrivedUnderReminder { editFocusedBlockID = reminderReturnFocus }
         reminderReturnFocus = nil
     }
 
