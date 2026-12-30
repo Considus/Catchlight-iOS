@@ -301,6 +301,12 @@ jobs:
         # retry passed because iOS shows it once. The tests now dismiss it
         # (`dismissKeyboardIntroductionIfPresent` in UITestSupport), and a failure fails the check.
         #
+        # TIME LIMIT: a test still running after 600 s fails by name, and xcodebuild restarts
+        # the test host and carries on, so the run ends red. Without it a frozen test holds the
+        # runner until the job's 110-minute limit and is never named. XCTest works in whole
+        # minutes. 600 s is well clear of the slowest real test (218 s, a purchase test on
+        # iOS 18.5) and of the purchase tests' own waits on a cold simulator.
+        #
         # SCOPE: on a pull request or in the merge queue, both simulators run the unit tests
         # (CatchlightTests) and the UI test classes in UI_SMOKE, unless the PR carries the
         # `full-ui` label. Every other event (the nightly, a manual dispatch) runs the whole
@@ -332,4 +338,7 @@ jobs:
             -project Catchlight.xcodeproj \
             -scheme Catchlight \
             -destination "$DESTINATION" \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 600 \
+            -maximum-test-execution-time-allowance 600 \
             ${SCOPE[@]+"${SCOPE[@]}"}
