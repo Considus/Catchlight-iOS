@@ -15,7 +15,7 @@ final class ReminderSheetNewTakeUITests: XCTestCase {
 
     func testDone_putsTheReminderOnTheTakeTheSheetWasOpenedFor() {
         let app = openSheetThenNewTake()
-        tapWhenReady(app.buttons["Done"])
+        tapWhenReady(anyElement(in: app, id: "Done"))
         assertNewTakeOpensThenDiscardIt(app)
 
         tapWhenReady(takeRow(in: app, withLabelStarting: title))
@@ -26,7 +26,7 @@ final class ReminderSheetNewTakeUITests: XCTestCase {
 
     func testCancel_stillOpensTheNewTake() {
         let app = openSheetThenNewTake()
-        tapWhenReady(app.buttons["Cancel"])
+        tapWhenReady(anyElement(in: app, id: "Cancel"))
         assertNewTakeOpensThenDiscardIt(app)
 
         tapWhenReady(takeRow(in: app, withLabelStarting: title))
@@ -48,7 +48,8 @@ final class ReminderSheetNewTakeUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--uitesting"]
         app.launch()
-        tapWhenReady(takeRow(in: app, withLabelStarting: title))
+        // `tapUntil` also clears a new simulator's keyboard introduction, which covers the editor bar.
+        tapUntil(takeRow(in: app, withLabelStarting: title), appears: app.textViews.firstMatch)
         let remind = anyElement(in: app, id: "reminder-button")
         XCTAssertTrue(waitUntilHittable(remind))
         XCTAssertEqual(remind.label, "Add reminder", "the Take already has a reminder, so the test proves nothing")
@@ -71,6 +72,6 @@ final class ReminderSheetNewTakeUITests: XCTestCase {
         let editor = app.textViews.firstMatch
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
         XCTAssertEqual(editor.value as? String ?? "", "", "the editor doesn't hold a new, empty Take")
-        tapWhenReady(app.buttons["Discard changes"])
+        tapWhenReady(anyElement(in: app, id: "Discard changes"))
     }
 }
