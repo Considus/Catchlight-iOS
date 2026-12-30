@@ -383,7 +383,7 @@ struct DailiesView: View {
         .animation(.easeInOut(duration: 0.2), value: app.lastSyncError)
         .animation(.easeInOut(duration: 0.2), value: app.quarantinedCount)
         .onAppear {
-            vm.reload()
+            vm.reload(keepingNotice: true)
             // Opt-in auto-cleanup sweep on open (owner 2026-06-19): delete finished,
             // note-free Takes past the user's chosen retention window. No-op unless the
             // user turned it on (Settings default = Never); see DailiesViewModel.
@@ -447,8 +447,12 @@ struct DailiesView: View {
         // `initial`: a Take handed back by the unlock is set before this timeline exists (#475).
         .onChange(of: ui.pendingInlineNewTake, initial: true) { _, take in
             guard let take else { return }
-            beginNewInlineEdit(take)
             ui.pendingInlineNewTake = nil
+            guard editDraft != nil else { return beginNewInlineEdit(take) }
+            // An edit is open (a widget's New Take can arrive mid-edit): save it, and the new
+            // Take opens as it closes. A refused save keeps the typing in the editor instead.
+            app.openAfterCurrentEdit(take)
+            saveInlineEdit()
         }
         // Spotlight deep-link to the PINNED OBIE (Task 6.19, re-wired 2026-07-23):
         // the Obie is not a collection row, so the UIKit reveal path can't clear
@@ -1682,12 +1686,18 @@ struct DailiesView: View {
         let editedTakeID = ui.editingTakeID
         // Blank → discard, otherwise save or hold for the paywall: `AppModel.commitEditedTake`.
         // A save the store refused leaves the editor open with the draft in it, so the typed
-        // text survives and the user can try again; the save notice is already up. (A relock
-        // still loses it: the editor is torn down with the locked timeline.)
+        // text survives and the user can try again; the save notice is already up. (At a
+        // relock the model seals it for the unlock.)
         if let t = editDraft, app.commitEditedTake(t) == .failed { return }
         focusReturnTakeID = editedTakeID
         editDraft = nil
         ui.endEditingInPlace()
+        openNextWaiting()
+    }
+
+    /// The editor has closed: open the next Take waiting for it, if any.
+    private func openNextWaiting() {
+        if let next = app.nextForEditor() { beginNewInlineEdit(next) }
     }
 
     /// Discard the edits (owner 2026-06-17 — via the row's long-press menu): drop the
@@ -1698,6 +1708,7 @@ struct DailiesView: View {
         editDraft = nil
         focusReturnTakeID = ui.editingTakeID
         ui.endEditingInPlace()
+        openNextWaiting()
     }
 
     /// The way in to every delete on this screen (owner 2026-08-16). Decides WHETHER to
@@ -1732,6 +1743,7 @@ struct DailiesView: View {
             // `discardIfPresent` deletes an existing Take but no-ops a NEW one never saved
             // (Phase 2) — no spurious not-found error if the editor held an unsaved Take.
             vm.discardIfPresent(doomed)
+            openNextWaiting()
             return
         }
         vm.delete(take)

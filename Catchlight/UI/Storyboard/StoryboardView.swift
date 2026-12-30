@@ -441,8 +441,8 @@ struct StoryboardView: View {
         // blank draft. Blank → discard, otherwise save or hold for the paywall: the same
         // `AppModel.commitEditedTake` the timeline uses, so the two screens cannot disagree.
         // A save the store refused leaves the editor open with the draft in it, so the typed
-        // text survives and the user can try again; the save notice is already up. (A relock
-        // still loses it: the Storyboard is torn down with the locked screen.)
+        // text survives and the user can try again; the save notice is already up. (At a
+        // relock `AppModel` seals the draft instead, and the unlock gives it back.)
         guard app.commitEditedTake(t) != .failed else { return false }
         ui.commitInlineEdit = nil           // this edit is over — deregister from relock
         withAnimation(reduceMotion ? nil : UIState.fanFade) { editDraft = nil }

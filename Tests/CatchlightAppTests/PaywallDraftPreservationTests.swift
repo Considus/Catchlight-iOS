@@ -16,6 +16,7 @@
 //
 
 #if canImport(Catchlight)
+import SwiftUI
 import XCTest
 @testable import Catchlight
 @testable import CatchlightCore
@@ -227,6 +228,135 @@ final class PaywallDraftPreservationTests: XCTestCase {
         await app.attemptUnlock()
         XCTAssertEqual(app.dailiesVM.lastError, "Couldn't save that Take.")
         XCTAssertTrue(try store.allTakes().isEmpty)
+    }
+
+    // MARK: - More than one draft held
+
+    /// A is held for the paywall and the app locks. B is typed on the lock screen, and saving
+    /// it unlocks into the same paywall. Subscribing must save both.
+    func testASecondHeldDraft_keepsTheFirst_andSubscribingSavesBoth() async throws {
+        let (app, store) = await makeUnlocked(status: .lapsed)
+        XCTAssertEqual(app.commitEditedTake(Take(blocks: [.textLine(typed)])), .heldForPaywall)
+        app.relock()
+        app.lockedCapture = Take(blocks: [.textLine("typed on the lock screen")])
+        await app.saveLockedCapture()
+        XCTAssertEqual(app.lockState, .unlocked)
+        XCTAssertTrue(app.ui.isPaywallPresented)
+        XCTAssertTrue(try store.allTakes().isEmpty, "nothing may be written while held")
+
+        app.subscription.forceStatusForTesting(.subscribed)
+        app.resolvePendingEntitledSave()
+
+        XCTAssertEqual(Set(try store.allTakes().map(\.plainText)), [typed, "typed on the lock screen"])
+        XCTAssertNil(app.pendingEntitledSave)
+    }
+
+    /// The next lock seals both, and the unlock after an approval saves both.
+    func testTwoHeldDrafts_areBothSealedAtTheLock() async throws {
+        let (app, store) = await makeUnlocked(status: .lapsed)
+        for text in ["first draft", "second draft"] {
+            XCTAssertEqual(app.commitEditedTake(Take(blocks: [.textLine(text)])), .heldForPaywall)
+        }
+        XCTAssertTrue(readable("second draft", in: app), "the check can't see readable text, so the test proves nothing")
+
+        app.relock()
+
+        XCTAssertFalse(readable("first draft", in: app), "the first draft is readable while locked")
+        XCTAssertFalse(readable("second draft", in: app), "the second draft is readable while locked")
+
+        app.subscription.forceStatusForTesting(.subscribed)
+        app.subscription.onRecoveredFromLapse?()
+        await app.attemptUnlock()
+        XCTAssertEqual(Set(try store.allTakes().map(\.plainText)), ["first draft", "second draft"])
+    }
+
+    /// The paywall can finish closing just after the app locks. Nothing can be saved then, so
+    /// the draft waits for the unlock.
+    func testPaywallClosingWhileLocked_keepsTheHeldDraft() async throws {
+        let (app, store) = await makeUnlocked(status: .lapsed)
+        XCTAssertEqual(app.commitEditedTake(Take(blocks: [.textLine(typed)])), .heldForPaywall)
+        app.subscription.forceStatusForTesting(.subscribed)
+        app.ui.isPaywallPresented = false
+        app.relock()
+
+        app.resolvePendingEntitledSave()
+        await app.attemptUnlock()
+
+        XCTAssertEqual(try store.allTakes().map(\.plainText), [typed])
+    }
+
+    /// The same, but the paywall closed without a subscription: the draft goes at the unlock,
+    /// so subscribing later writes nothing the user had let go.
+    func testPaywallClosedUnsubscribedWhileLocked_dropsTheHeldDraft_atTheUnlock() async throws {
+        let (app, store) = await makeUnlocked(status: .lapsed)
+        XCTAssertEqual(app.commitEditedTake(Take(blocks: [.textLine(typed)])), .heldForPaywall)
+        app.ui.isPaywallPresented = false
+        app.relock()
+        app.resolvePendingEntitledSave()            // the paywall's `onDismiss`, while locked
+
+        await app.attemptUnlock()
+
+        XCTAssertNil(app.pendingEntitledSave, "a draft is still held with no paywall to decide it")
+        app.subscription.forceStatusForTesting(.subscribed)
+        app.subscription.onRecoveredFromLapse?()
+        XCTAssertTrue(try store.allTakes().isEmpty, "subscribing later saved a draft the user had let go")
+    }
+
+    /// An edit held across the lock can bring the paywall up again as the unlock saves it.
+    /// The draft of the paywall that already closed must not wait behind the new one.
+    func testAClosedPaywallsDraft_isDropped_evenIfTheUnlockOpensAnotherPaywall() async throws {
+        let (app, store) = await makeUnlocked(status: .lapsed)
+        XCTAssertEqual(app.commitEditedTake(Take(blocks: [.textLine("let go")])), .heldForPaywall)
+        app.ui.isPaywallPresented = false
+        app.openAfterCurrentEdit(Take(blocks: [.textLine(typed)]))      // sealed by the lock
+        app.relock()
+        app.resolvePendingEntitledSave()
+        await app.attemptUnlock()
+        XCTAssertTrue(app.ui.isPaywallPresented)
+
+        app.subscription.forceStatusForTesting(.subscribed)
+        app.subscription.onRecoveredFromLapse?()
+
+        XCTAssertEqual(try store.allTakes().map(\.plainText), [typed])
+    }
+
+    /// The paywall is on screen when the app locks, and the user hasn't answered it. The lock
+    /// takes its sheet down with the timeline, which must not count as closing it.
+    func testPaywallOnScreenAcrossALock_keepsTheHeldDraft() async throws {
+        let (app, store) = await makeUnlocked(status: .lapsed)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: RootView()
+            .environment(app).environment(app.ui).environment(app.conflictQueue))
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+        let paywallIsUp = { window.rootViewController?.presentedViewController != nil }
+        XCTAssertEqual(app.commitEditedTake(Take(blocks: [.textLine(typed)])), .heldForPaywall)
+        try await Task.sleep(for: .seconds(4))      // past the splash, which unlocks a locked app
+        XCTAssertTrue(paywallIsUp(), "the paywall never appeared, so the test proves nothing")
+
+        app.relock()
+        try await Task.sleep(for: .seconds(2))
+        XCTAssertFalse(paywallIsUp(), "the paywall is over the lock screen")
+        await app.attemptUnlock()
+        try await Task.sleep(for: .seconds(2))
+
+        XCTAssertNotNil(app.pendingEntitledSave, "the lock dropped a draft whose paywall was never answered")
+        XCTAssertTrue(paywallIsUp(), "the paywall did not come back to be answered")
+        app.subscription.forceStatusForTesting(.subscribed)
+        app.ui.isPaywallPresented = false
+        try await Task.sleep(for: .seconds(2))
+        XCTAssertEqual(try store.allTakes().map(\.plainText), [typed])
+    }
+
+    /// Whether `text` can be read anywhere in the app's model.
+    private func readable(_ text: String, in app: AppModel) -> Bool {
+        var dumped = ""
+        dump(app, to: &dumped)
+        return dumped.contains(text)
     }
 
     func testQuitting_dropsTheHeldDraft() async throws {

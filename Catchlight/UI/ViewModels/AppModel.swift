@@ -286,19 +286,20 @@ final class AppModel {
             ui.isPaywallPresented = false
             self.subscription.clearLastError()
             // Save a held draft now: a paywall still waiting behind another cover never
-            // appeared, so no `onDismiss` will. Unlocked only, as resolving while locked
-            // drops the draft (the unlock saves it instead).
+            // appeared, so no `onDismiss` will. Unlocked only: while locked there is nowhere
+            // to save it, and the unlock does.
             // `self.`: the initializer's `lockState` parameter is the launch value.
             if self.lockState == .unlocked { resolvePendingEntitledSave() }
             reindexAllTakes()
         }
 
-        // Quitting wipes an edit held across the lock and drops a draft held for the paywall:
-        // both are kept in memory only.
+        // Quitting wipes the edits held across the lock and drops the drafts held for the paywall
+        // or the editor: all are kept in memory only.
         NotificationCenter.default.addObserver(forName: UIApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.wipeHeldEdit()
-                self?.pendingEntitledSave = nil
+                self?.wipeHeldEdits()
+                self?.pendingEntitledSaves = []
+                self?.waitingForEditor = []
             }
         }
 
@@ -551,43 +552,114 @@ final class AppModel {
         }
     }
 
-    // MARK: - An edit whose save failed at the lock
+    // MARK: - Typing the store refused
+
+    /// Refused drafts waiting for the timeline's editor, which holds one at a time. Sealed at
+    /// the lock with the rest (`sealUnsavedTyping`).
+    private var waitingForEditor: [Take] = []
+
+    /// Put a draft whose save was refused back on screen, in the timeline's editor
+    /// (`ui.pendingInlineNewTake`, which opens new and existing Takes alike): out of search and
+    /// filters, and out of the Storyboard the edit may have come from, so the editor is in view.
+    /// If the editor is taken, the draft waits its turn.
+    private func handBack(_ take: Take) {
+        ui.exitToResting()
+        ui.isStoryboardPresented = false
+        waitingForEditor.append(take)
+        offerNextToEditor()
+    }
+
+    private func offerNextToEditor() {
+        guard ui.pendingInlineNewTake == nil, !ui.isEditingInPlace else { return }
+        ui.pendingInlineNewTake = nextForEditor()
+    }
+
+    /// A Take that reached the timeline while its editor was open: next in turn. It replaces
+    /// any blank one already waiting, so repeated New Takes don't queue up empty editors.
+    func openAfterCurrentEdit(_ take: Take) {
+        waitingForEditor.removeAll(where: \.isBlank)
+        waitingForEditor.insert(take, at: 0)
+    }
+
+    /// The next draft for the timeline to open as its editor closes. None while locking (it
+    /// would go with the timeline) or under the paywall (its closing offers the next).
+    func nextForEditor() -> Take? {
+        guard !relocking, !ui.isPaywallPresented, !waitingForEditor.isEmpty else { return nil }
+        return waitingForEditor.removeFirst()
+    }
+
+    // MARK: - Typing held across the lock
 
     /// True while `relock()` commits the open edit: a refused save then is held for the unlock.
     private var relocking = false
-    /// The edit held across the lock, sealed; nil when none waits. The lock screen says one waits.
-    private(set) var heldEdit: HeldEdit?
-    var hasHeldEdit: Bool { heldEdit != nil }
+    /// The edits held across the lock, sealed. The lock screen says one waits.
+    private var heldEdits: [HeldEdit] = []
+    /// The first of them; nil when none waits.
+    var heldEdit: HeldEdit? { heldEdits.first }
+    var hasHeldEdit: Bool { !heldEdits.isEmpty }
     /// Typing held across the lock that couldn't be sealed or opened: the unlock says a save failed.
     private var heldEditLost = false
 
-    /// After an unlock: the held edit is saved again quietly, and only if that save fails too does
-    /// it go back to the editor with the save notice (owner 2026-11-20: "Save quietly if it
+    /// Seal typing to hold across the lock. If it can't be sealed it can't be kept: the unlock
+    /// says a save failed rather than let it vanish without a word (review on #475).
+    private func sealed(_ take: Take) -> HeldEdit? {
+        do {
+            guard let keys = boundKeys else { throw KeychainError.notFound }
+            return try HeldEdit(sealing: take, keys: keys)
+        } catch {
+            heldEditLost = true
+            let ns = error as NSError
+            DiagnosticsLog.shared.record(.heldTypingNotSealed(domain: ns.domain, code: ns.code))
+            return nil
+        }
+    }
+
+    /// Open typing held across the lock. The keys that sealed it should open it; if not, the
+    /// unlock says a save failed (review on #475).
+    private func opened(_ held: HeldEdit, keys: KeyHierarchy) -> Take? {
+        do {
+            return try held.open(keys: keys)
+        } catch {
+            heldEditLost = true
+            let ns = error as NSError
+            DiagnosticsLog.shared.record(.heldTypingNotOpened(domain: ns.domain, code: ns.code))
+            return nil
+        }
+    }
+
+    /// At the lock: refused drafts no editor has opened yet are sealed, like the one in the editor.
+    private func sealUnsavedTyping() {
+        if let take = ui.pendingInlineNewTake, !take.isBlank {
+            waitingForEditor.insert(take, at: 0)
+            ui.pendingInlineNewTake = nil
+        }
+        heldEdits += waitingForEditor.filter { !$0.isBlank }.compactMap(sealed)
+        waitingForEditor = []
+    }
+
+    /// After an unlock: each held edit is saved again quietly, and only if that save fails too
+    /// does it go back to the editor with the save notice (owner 2026-11-20: "Save quietly if it
     /// works"). Either way it is wiped.
-    private func giveBackHeldEdit(keys: KeyHierarchy) {
+    private func giveBackHeldEdits(keys: KeyHierarchy) {
+        dailiesVM.keepingNotices {
+            while let held = heldEdits.first {
+                let take = opened(held, keys: keys)
+                heldEdits[0].wipe()
+                heldEdits.removeFirst()
+                guard let take else { continue }
+                if commitEditedTake(take) == .failed { handBack(take) }
+            }
+        }
         if heldEditLost {
             heldEditLost = false
             dailiesVM.reportStorageError(.saveFailed)
         }
-        guard let held = heldEdit else { return }
-        let take: Take
-        do { take = try held.open(keys: keys) } catch {
-            // The keys that sealed it should open it; if not, say a save failed (review on #475).
-            wipeHeldEdit()
-            dailiesVM.reportStorageError(.saveFailed)
-            return
-        }
-        wipeHeldEdit()
-        guard commitEditedTake(take) == .failed else { return }
-        ui.exitToResting()
-        ui.isStoryboardPresented = false
-        ui.pendingInlineNewTake = take
     }
 
-    /// Zeroes and drops the held edit. Quitting calls this too: it is kept in memory only.
-    func wipeHeldEdit() {
-        heldEdit?.wipe()
-        heldEdit = nil
+    /// Zeroes and drops the held edits. Quitting calls this too: they are kept in memory only.
+    func wipeHeldEdits() {
+        for i in heldEdits.indices { heldEdits[i].wipe() }
+        heldEdits = []
     }
 
     // MARK: - App-entry lock screen
@@ -626,13 +698,15 @@ final class AppModel {
             seedOnNextUnlock = false
         }
         rebind(to: store, keys: keys)   // bind the REAL store (and load the waiting conflicts) before the UI un-gates
-        openPaywallDraft(keys: keys)    // before the UI un-gates: a paywall closing then resolves it
+        openPaywallDrafts(keys: keys)   // before the UI un-gates: a paywall closing then resolves it
         session.clearObscured()  // drop the privacy curtain so it can't flash post-Face ID
         lockState = .unlocked
-        giveBackHeldEdit(keys: keys)
-        // A purchase approved while locked closed the paywall without saving the draft
-        // it was holding: there was nowhere to save it until now.
-        if subscriptionStatus.isEntitled && !ui.isPaywallPresented { resolvePendingEntitledSave() }
+        // A paywall that closed while locked left its drafts held: there was nowhere to save
+        // them until now. Saved if the user subscribed, dropped if not, as at any other close.
+        // One still waiting for an answer keeps them. Before the held edits, whose saves can
+        // bring the paywall up again.
+        if !ui.isPaywallPresented { resolvePendingEntitledSave() }
+        giveBackHeldEdits(keys: keys)
         if reindexAfterUnlock {
             // The body-level lock's index scrub ran at init (locked, empty store);
             // now the real store is bound, rebuild the type-label items once.
@@ -677,11 +751,11 @@ final class AppModel {
             return
         }
 
-        // The real store is bound by attemptUnlock's rebind. A save it refuses leaves
-        // `lockedCapture` set, so the capture editor stays up with the text for a retry, as
-        // after a cancelled unlock; the save notice is already up.
-        guard dailiesVM.save(draft) else { return }
+        // The real store is bound by attemptUnlock's rebind. The capture editor shows only while
+        // locked, so typing it refuses moves to the timeline's editor for a retry, with the save
+        // notice up. From there the next lock seals it like any other unsaved edit.
         lockedCapture = nil
+        if !dailiesVM.save(draft) { handBack(draft) }
     }
 
     /// Abandon a locked capture without saving — back to the normal lock screen.
@@ -728,7 +802,9 @@ final class AppModel {
         relocking = true
         ui.commitInlineEdit?()
         relocking = false
-        sealPaywallDraft()                  // after the commit above, which may have held one; before the keys go
+        sealUnsavedTyping()                 // these two after the commit above, which may have held one; before the keys go
+        sealPaywallDrafts()
+        ui.closeFocusRow(animated: false)   // it holds its own copy of the Take it was opened for
         ui.endEditingInPlace()              // drop in-place edit focus (the draft lives in DailiesView, torn down with the locked timeline)
         session.lock()                      // zero the session's keys + decrypted cache
         Wiring.clearSessionKeys()           // drop the cached keys used by sync
@@ -860,84 +936,81 @@ final class AppModel {
 
     // MARK: - Draft preservation at the paywall (owner decision 2026-07-01)
 
-    /// A typed draft whose save was interrupted by the paywall. Held until the
+    /// Typed drafts whose saves were interrupted by the paywall. Held until the
     /// paywall resolves: SAVED if the user subscribes, DROPPED if the paywall
     /// closes without an active subscription. Previously all three interrupted
     /// save paths (locked capture, timeline inline edit, Storyboard edit)
     /// silently destroyed the typed text the moment the paywall appeared —
     /// inconsistent with the auth-retry branch and the relock auto-save, both
-    /// of which preserve in-progress work. One slot: the paywall is modal, so
-    /// at most one interrupted save can be pending.
-    /// Sealed while the app is locked (`sealPaywallDraft`), opened again by the unlock.
-    private(set) var pendingEntitledSave: PaywallDraft?
+    /// of which preserve in-progress work. A list: the paywall outlasts a lock, and
+    /// a capture typed on the lock screen can be held behind the one already waiting.
+    /// Sealed while the app is locked (`sealPaywallDrafts`), opened again by the unlock.
+    private var pendingEntitledSaves: [PaywallDraft] = []
+    /// The first of them; nil when none is held.
+    var pendingEntitledSave: PaywallDraft? { pendingEntitledSaves.first }
 
     /// Hold a draft whose `ensureEntitled()` just returned false (the paywall is
     /// presenting) for the paywall's outcome, instead of discarding typed text.
     func holdDraftForPaywall(_ draft: Take) {
         DiagnosticsLog.shared.record(.paywallDraftHeld)
-        pendingEntitledSave = .open(draft)
+        pendingEntitledSaves.append(.open(draft))
     }
 
-    /// At the lock, while the store's keys are still bound: the held draft is sealed, so it
+    /// At the lock, while the store's keys are still bound: held drafts are sealed, so they
     /// can't be read until the unlock. One that can't be sealed is dropped, and the unlock
     /// says a save failed.
-    private func sealPaywallDraft() {
-        guard case .open(let draft)? = pendingEntitledSave else { return }
-        do {
-            guard let keys = boundKeys else { throw KeychainError.notFound }
-            pendingEntitledSave = .sealed(try HeldEdit(sealing: draft, keys: keys))
-        } catch {
-            pendingEntitledSave = nil
-            heldEditLost = true
-            DiagnosticsLog.shared.record(.paywallDraftDropped)
+    private func sealPaywallDrafts() {
+        pendingEntitledSaves = pendingEntitledSaves.compactMap { held in
+            guard case .open(let draft) = held else { return held }
+            guard let edit = sealed(draft) else {
+                DiagnosticsLog.shared.record(.paywallDraftDropped)
+                return nil
+            }
+            return .sealed(edit)
         }
     }
 
-    /// At the unlock: the sealed draft is readable again, still waiting for the paywall's outcome.
-    private func openPaywallDraft(keys: KeyHierarchy) {
-        guard case .sealed(let held)? = pendingEntitledSave else { return }
-        do {
-            pendingEntitledSave = .open(try held.open(keys: keys))
-        } catch {
-            pendingEntitledSave = nil
-            heldEditLost = true
-            DiagnosticsLog.shared.record(.paywallDraftDropped)
+    /// At the unlock: sealed drafts are readable again, still waiting for the paywall's outcome.
+    private func openPaywallDrafts(keys: KeyHierarchy) {
+        pendingEntitledSaves = pendingEntitledSaves.compactMap { held in
+            guard case .sealed(let edit) = held else { return held }
+            guard let draft = opened(edit, keys: keys) else {
+                DiagnosticsLog.shared.record(.paywallDraftDropped)
+                return nil
+            }
+            return .open(draft)
         }
     }
 
-    /// Resolve the held draft when the paywall dismisses: save it if the user is
-    /// now entitled, otherwise drop it (the agreed policy — no subscription, no
-    /// write). Idempotent; safe to call on every paywall dismissal.
+    /// Resolve the held drafts when the paywall dismisses: save them if the user is
+    /// now entitled, otherwise drop them (the agreed policy — no subscription, no
+    /// write). Idempotent; safe to call on every paywall dismissal. While locked there
+    /// is nowhere to save, so they stay held and the unlock resolves them.
     ///
     /// A save the store refuses hands the draft back to the timeline's editor
-    /// (`ui.pendingInlineNewTake`, which opens new and existing Takes alike), so the
-    /// typing is on screen again with the save notice, not dropped with the paywall.
+    /// (`handBack`), so the typing is on screen again with the save notice, not dropped
+    /// with the paywall.
     func resolvePendingEntitledSave() {
-        defer { pendingEntitledSave = nil }
-        guard case .open(let draft)? = pendingEntitledSave,
-              lockState == .unlocked,
-              subscriptionStatus.isEntitled else {
-            // The agreed policy (no subscription, no write) — but it DESTROYS typed text, so it
-            // leaves a trail. If someone reports "my note vanished after the paywall", this line
-            // is the difference between a mystery and an answer. Kind only, never the text.
-            if pendingEntitledSave != nil {
-                DiagnosticsLog.shared.record(.paywallDraftDropped)
+        guard lockState == .unlocked else { return }
+        let drafts = pendingEntitledSaves
+        pendingEntitledSaves = []
+        dailiesVM.keepingNotices {
+            for case .open(let draft) in drafts {
+                guard subscriptionStatus.isEntitled else {
+                    // The agreed policy (no subscription, no write) — but it DESTROYS typed text, so it
+                    // leaves a trail. If someone reports "my note vanished after the paywall", this line
+                    // is the difference between a mystery and an answer. Kind only, never the text.
+                    DiagnosticsLog.shared.record(.paywallDraftDropped)
+                    continue
+                }
+                // A conflict for this Take may have arrived while the paywall was up.
+                let saved = conflictQueue.isHeld(draft.id) || conflictQueue.held.isRetired(draft.id)
+                    ? commitEditToHeldTake(draft) != .failed
+                    : dailiesVM.save(draft)
+                if saved { DiagnosticsLog.shared.record(.paywallDraftSaved) } else { handBack(draft) }
             }
-            return
         }
-        // A conflict for this Take may have arrived while the paywall was up.
-        let saved = conflictQueue.isHeld(draft.id) || conflictQueue.held.isRetired(draft.id)
-            ? commitEditToHeldTake(draft) != .failed
-            : dailiesVM.save(draft)
-        guard saved else {
-            // As the capture hand-off does: out of search and filters, and out of the
-            // Storyboard the edit may have come from, so the editor is in view.
-            ui.exitToResting()
-            ui.isStoryboardPresented = false
-            ui.pendingInlineNewTake = draft
-            return
-        }
-        DiagnosticsLog.shared.record(.paywallDraftSaved)
+        offerNextToEditor()     // one may have waited for the paywall to close
     }
 
     /// What `commitEditedTake` did with the draft it was handed.
@@ -978,17 +1051,7 @@ final class AppModel {
     @discardableResult
     func commitEditedTake(_ draft: Take) -> EditCommit {
         let result = commitEditedTakeNow(draft)
-        if result == .failed, relocking {
-            wipeHeldEdit()
-            do {
-                guard let keys = boundKeys else { throw KeychainError.notFound }
-                heldEdit = try HeldEdit(sealing: draft, keys: keys)
-            } catch {
-                // It couldn't be held, so the typing goes with the editor: the unlock says a save
-                // failed rather than let it vanish without a word (review on #475).
-                heldEditLost = true
-            }
-        }
+        if result == .failed, relocking, let held = sealed(draft) { heldEdits.append(held) }
         return result
     }
 
