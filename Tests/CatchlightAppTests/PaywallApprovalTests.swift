@@ -71,7 +71,7 @@ final class PaywallApprovalTests: XCTestCase {
 
         try approvePendingPurchase()
 
-        try await wait("the approved purchase closes the paywall (\(state(of: app)))") { !sheetIsUp }
+        try await wait("the approved purchase closes the paywall (\(state(of: app)))", seconds: 60) { !sheetIsUp }
         try await wait("the held draft is saved") { (try? store.allTakes().map(\.id)) == [draft.id] }
         XCTAssertFalse(app.ui.isPaywallPresented)
         XCTAssertNil(app.subscription.lastError, "the waiting message must not be there next time")
@@ -120,7 +120,7 @@ final class PaywallApprovalTests: XCTestCase {
         app.relock()
         try await wait("the lock screen replaces the paywall") { !sheetIsUp }
         try approvePendingPurchase()
-        try await wait("approval reaches the locked app") { app.subscription.status == .trial }
+        try await wait("approval reaches the locked app", seconds: 60) { app.subscription.status == .trial }
 
         await app.attemptUnlock()
         XCTAssertEqual(app.lockState, .unlocked)
@@ -146,7 +146,7 @@ final class PaywallApprovalTests: XCTestCase {
         try await requestPurchase(app)
         try approvePendingPurchase()
 
-        try await wait("the held draft is saved") { (try? store.allTakes().map(\.id)) == [draft.id] }
+        try await wait("the held draft is saved", seconds: 60) { (try? store.allTakes().map(\.id)) == [draft.id] }
         XCTAssertNil(app.pendingEntitledSave)
 
         app.ui.isStoryboardPresented = false
@@ -242,11 +242,12 @@ final class PaywallApprovalTests: XCTestCase {
     }
 
     /// The message is built after the wait, so it shows the state that failed.
-    /// Allows up to a minute, as `waitForStore` does: the testing store on iOS 18.5 has
-    /// taken 9.9 s to deliver an approval on a passing CI run.
-    private func wait(_ what: @autoclosure () -> String, file: StaticString = #filePath, line: UInt = #line,
+    /// Allows 10 s. The waits for an approval to arrive pass 60: the testing store on
+    /// iOS 18.5 has taken 9.9 s to deliver one on a passing CI run.
+    private func wait(_ what: @autoclosure () -> String, seconds: Int = 10,
+                      file: StaticString = #filePath, line: UInt = #line,
                       until condition: () -> Bool) async throws {
-        for _ in 0..<600 where !condition() {
+        for _ in 0..<(seconds * 10) where !condition() {
             try await Task.sleep(for: .milliseconds(100))
         }
         XCTAssertTrue(condition(), what(), file: file, line: line)
