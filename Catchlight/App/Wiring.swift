@@ -218,6 +218,10 @@ enum Wiring {
             } else {
                 manager.forceStatusForTesting(.lapsed)
             }
+            // `--uitesting-purchase-error` shows the paywall as a failed purchase leaves it.
+            if ProcessInfo.processInfo.arguments.contains("--uitesting-purchase-error") {
+                manager.showPurchaseErrorForTesting()
+            }
             // `--uitesting-locked-capture` lands the run on `LockedCaptureView` directly
             // (audit 2026-08, V2): that screen is otherwise unreachable under test — it
             // needs a LOCKED model AND a pending capture, which only a widget/intent

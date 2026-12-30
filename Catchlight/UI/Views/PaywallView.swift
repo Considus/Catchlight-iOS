@@ -68,6 +68,8 @@ struct PaywallView: View {
                         // gap between them is tighter than the page rhythm (the small
                         // iPhone has to show the whole line without scrolling).
                         VStack(spacing: 12) {
+                            // Above the button, so the small iPhone shows it without scrolling.
+                            purchaseError
                             primaryCTA
                             redeemCode
                         }
@@ -259,15 +261,22 @@ struct PaywallView: View {
     // detail already lives in the Archivo price line directly above it.
     private var ctaText: String { String(localized: "Subscribe now") }
 
+    /// What went wrong with the last purchase or restore.
+    @ViewBuilder
+    private var purchaseError: some View {
+        if let error = manager.lastError {
+            Text(error)
+                .ckBody(.regular, size: 13, relativeTo: .footnote)
+                .foregroundStyle(Color.ckRuby)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
+                .accessibilityIdentifier("paywall-error")
+        }
+    }
+
     private var secondaryActions: some View {
         VStack(spacing: 12) {
-            if let error = manager.lastError {
-                Text(error)
-                    .ckBody(.regular, size: 13, relativeTo: .footnote)
-                    .foregroundStyle(Color.ckRuby)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
-            }
             // T2 (audit 2026-08): bare-text controls tapped at their ~20pt line
             // height. The inset content shape grows the HIT area to the 44pt
             // floor (20 + 2×12) with the drawn text untouched — the same
@@ -280,7 +289,7 @@ struct PaywallView: View {
                 // A successful restore now confirms itself by dismissing
                 // the paywall (the user is entitled; there is nothing left
                 // to do here). Failure surfaces via `manager.lastError`
-                // above — previously success and failure looked identical.
+                // above Subscribe — previously success and failure looked identical.
                 Task { if await manager.restore() { dismiss() } }
             }
             .multilineTextAlignment(.center)
