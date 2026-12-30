@@ -34,6 +34,31 @@ final class SubscriptionStoreKitTests: XCTestCase {
     private var session: SKTestSession!
     private let couldNotComplete = "Purchase couldn't complete. Please try again."
 
+    /// Probe only, never merged: the buying tests over and over, in their usual order,
+    /// each with its own setUp and tearDown.
+    func testProbe_repeatedRounds() async throws {
+        let tests: [(String, () async throws -> Void)] = [
+            ("PurchaseThatFailsVerification", testPurchaseThatFailsVerification_saysSo_andThePaywallStays),
+            ("S2", testS2_buyWithTrial_isTrial_andThePaywallCloses),
+            ("S3", testS3_freshInstall_isEntitledAtLaunch_andRestoreClosesThePaywall),
+            ("S4", testS4_restoreWithNothingBought_saysSo_andThePaywallStays),
+            ("S5", testS5_lapse_isReadOnly_keepsEveryTake_andEmptiesSpotlight),
+            ("S6buyAgain", testS6_buyAgainAfterLapse_isEditable_andRebuildsSpotlight),
+            ("S6heading", testS6_heading_trialUsedUp_dropsStartFree),
+            ("S6trialUsedUp", testS6_trialUsedUp_isNotOfferedAgain),
+            ("S7", testS7_refundWhileRunning_lapsesThroughTransactionUpdates_deletingNothing),
+        ]
+        try await tearDown()
+        for round in 1...150 {
+            for (name, test) in tests {
+                print("PROBE round \(round) \(name)")
+                try await setUp()
+                do { try await test() } catch { XCTFail("PROBE round \(round) \(name) threw \(error)") }
+                try await tearDown()
+            }
+        }
+    }
+
     override func setUp() async throws {
         let config = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

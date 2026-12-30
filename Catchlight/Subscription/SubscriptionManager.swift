@@ -302,6 +302,8 @@ final class SubscriptionManager {
                     await txn.finish()
                 }
                 await refreshEntitlements()
+                let probe = verification.unsafePayloadValue
+                print("PROBE purchase success id \(probe.id) expires \(String(describing: probe.expirationDate)) revoked \(String(describing: probe.revocationDate)) status \(status)")
                 if status.isEntitled && status != .unknown { return true }
                 // StoreKit can report success and hand back one that fails verification,
                 // or an old expired or refunded transaction (seen only on iOS 27.3's
@@ -320,6 +322,7 @@ final class SubscriptionManager {
                 return false
             }
         } catch {
+            print("PROBE purchase threw \(String(reflecting: error)) userInfo \((error as NSError).userInfo)")
             lastError = String(localized: "Purchase couldn't complete. Please try again.")
             return false
         }
