@@ -107,6 +107,18 @@ final class AutoCleanupSweepTests: XCTestCase {
         XCTAssertNotNil(vm.lastError, "the failure is surfaced, not swallowed")
     }
 
+    /// The sweep runs as the timeline appears, just after an unlock may have said a save failed.
+    func testSweep_leavesANoticeAlreadyUp() throws {
+        let store = InMemoryTakeStore()
+        try store.upsert(eligibleTake())
+        let vm = makeVM(store: store, spotlight: SpotlightSpy())
+        vm.reportStorageError(.saveFailed)
+
+        XCTAssertEqual(vm.runAutoCleanup(olderThan: day, now: twoDaysLater), 1)
+
+        XCTAssertEqual(vm.lastError, "Couldn't save that Take.")
+    }
+
     func testSweep_neverWindow_isNoOp() {
         let store = InMemoryTakeStore()
         let vm = makeVM(store: store, spotlight: SpotlightSpy())

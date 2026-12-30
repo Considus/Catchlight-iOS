@@ -21,10 +21,12 @@ import XCTest
 private final class RefusingStore: TakeStore {
     let base = InMemoryTakeStore()
     var refuseWrites = false
+    /// Refuses only this Take's writes.
+    var refusedID: UUID?
     var refuseReads = false
     struct Refused: Error {}
     func upsert(_ take: Take) throws {
-        if refuseWrites { throw Refused() }
+        if refuseWrites || take.id == refusedID { throw Refused() }
         try base.upsert(take)
     }
     func allTakes() throws -> [Take] {
@@ -259,6 +261,87 @@ final class FailedWriteTests: XCTestCase {
         XCTAssertEqual(try store.allTakes().map(\.plainText), [captured])
     }
 
+    /// The refused capture is back in the editor with its Focus row open, which holds its own
+    /// copy of the draft. The lock closes the row, so that copy can't be read either.
+    func testLockWithTheFocusRowOpen_leavesNoReadableCopy() async throws {
+        let store = RefusingStore()
+        store.refuseWrites = true
+        let app = makeLocked(store)
+        let draft = Take(blocks: [.textLine(captured)])
+        app.lockedCapture = draft
+        let window = try host(RootView(), app)
+        defer { close(window) }
+        await app.saveLockedCapture()
+        try await wait("the capture is in the timeline's editor") { app.ui.editingTakeID == draft.id }
+        app.ui.openFocusRow(for: draft, showsCard: false)      // what tapping the editor's Iris runs
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertTrue(app.ui.isFocusRowPresented)
+
+        app.relock()
+        try await Task.sleep(for: .seconds(1))
+
+        XCTAssertFalse(readable(captured, in: app), "the Focus row's copy is readable while locked")
+        XCTAssertFalse(shows(captured, in: window), "the capture is on screen while locked")
+        store.refuseWrites = false
+        await app.attemptUnlock()
+        XCTAssertFalse(app.ui.isFocusRowPresented, "the row came back with the old text")
+        XCTAssertEqual(try store.allTakes().map(\.plainText), [captured])
+    }
+
+    /// One held draft is refused and the next is saved. The save reloads the timeline, which
+    /// must not take down the notice saying why the first is back in the editor.
+    func testARefusedDraftThenASavedOne_keepsTheSaveNotice() async throws {
+        let store = RefusingStore()
+        let app = await makeUnlocked(store)
+        let refused = Take(blocks: [.textLine("first draft")])
+        store.refusedID = refused.id
+        app.holdDraftForPaywall(refused)
+        app.holdDraftForPaywall(Take(blocks: [.textLine("second draft")]))
+
+        app.resolvePendingEntitledSave()
+
+        XCTAssertEqual(try store.allTakes().map(\.plainText), ["second draft"])
+        XCTAssertEqual(app.ui.pendingInlineNewTake?.id, refused.id)
+        XCTAssertEqual(app.dailiesVM.lastError, "Couldn't save that Take.")
+    }
+
+    /// The same at an unlock, for edits held across the lock.
+    func testARefusedEditThenASavedOne_atTheUnlock_keepsTheSaveNotice() async throws {
+        let store = RefusingStore()
+        let app = await makeUnlocked(store)
+        let refused = Take(blocks: [.textLine("first draft")])
+        store.refuseWrites = true
+        app.ui.commitInlineEdit = {
+            _ = app.commitEditedTake(refused)
+            _ = app.commitEditedTake(Take(blocks: [.textLine("second draft")]))
+        }
+        app.relock()
+        app.ui.commitInlineEdit = nil
+        store.refuseWrites = false
+        store.refusedID = refused.id
+
+        await app.attemptUnlock()
+
+        XCTAssertEqual(try store.allTakes().map(\.plainText), ["second draft"])
+        XCTAssertEqual(app.ui.pendingInlineNewTake?.id, refused.id)
+        XCTAssertEqual(app.dailiesVM.lastError, "Couldn't save that Take.")
+    }
+
+    /// Several New Takes arriving behind an edit that won't save leave one blank Take waiting,
+    /// not a queue of them.
+    func testRepeatedNewTakes_leaveOneBlankWaiting() async throws {
+        let app = await makeUnlocked(RefusingStore())
+        let typed = Take(blocks: [.textLine("typed")])
+        let latest = Take(blocks: [.textLine("")])
+        app.openAfterCurrentEdit(typed)
+        app.openAfterCurrentEdit(Take(blocks: [.textLine("")]))
+        app.openAfterCurrentEdit(latest)
+
+        XCTAssertEqual(app.nextForEditor()?.id, latest.id)
+        XCTAssertEqual(app.nextForEditor()?.id, typed.id)
+        XCTAssertNil(app.nextForEditor())
+    }
+
     /// The lock comes before any editor has opened the typing that was handed back.
     func testLockBeforeTheEditorOpens_sealsWhatWasHandedBack() async throws {
         let store = RefusingStore()
@@ -306,8 +389,9 @@ final class FailedWriteTests: XCTestCase {
         app.ui.pendingInlineNewTake = Take(blocks: [.textLine("half typed")])
         try await wait("the first Take is in the editor") { shows("half typed", in: window) }
 
-        app.ui.pendingInlineNewTake = Take(blocks: [.textLine("")])
-        try await wait("the new Take was picked up") { app.ui.pendingInlineNewTake == nil }
+        let newTake = Take(blocks: [.textLine("")])
+        app.ui.pendingInlineNewTake = newTake
+        try await wait("the new Take is in the editor") { app.ui.editingTakeID == newTake.id }
 
         XCTAssertEqual(try store.allTakes().map(\.plainText), ["half typed"])
     }

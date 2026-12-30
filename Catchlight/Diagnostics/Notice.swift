@@ -103,6 +103,8 @@ enum NoticeCode: Int, CaseIterable {
     #if DEBUG
     case subscriptionForced = 929           // The subscription status is forced to subscribed by the test switch, not a purchase; at every launch while it is on. Debug builds only.
     #endif
+    case heldTypingNotSealed = 930          // Unsaved typing couldn't be sealed at the lock, with the system error; it is gone, and the unlock shows 202.
+    case heldTypingNotOpened = 931          // Unsaved typing sealed at the lock couldn't be opened at the unlock, with the system error; it is gone, and the user sees 202.
 }
 
 /// One line for the diagnostics log. Build it, then `DiagnosticsLog.shared.record(_:)`.
@@ -143,6 +145,8 @@ enum Notice: Equatable {
     #if DEBUG
     case subscriptionForced
     #endif
+    case heldTypingNotSealed(domain: String, code: Int)
+    case heldTypingNotOpened(domain: String, code: Int)
 
     /// The platform part of the reference. The Mac app uses "CCMOS".
     static let platform = "CCIOS"
@@ -190,6 +194,8 @@ enum Notice: Equatable {
         #if DEBUG
         case .subscriptionForced: return .subscriptionForced
         #endif
+        case .heldTypingNotSealed: return .heldTypingNotSealed
+        case .heldTypingNotOpened: return .heldTypingNotOpened
         case .takesQuarantined: return .takesQuarantined
         case .capturesUnopenable: return .capturesUnopenable
         case .spotlightReindexSkipped: return .spotlightReindexSkipped
@@ -350,6 +356,10 @@ enum Notice: Equatable {
         case .subscriptionForced:
             return "Subscription status FORCED to subscribed by the test switch (not a purchase)"
         #endif
+        case let .heldTypingNotSealed(domain, code):
+            return "Unsaved typing couldn't be sealed at the lock, so it was dropped (\(domain) \(code))"
+        case let .heldTypingNotOpened(domain, code):
+            return "Unsaved typing held across the lock couldn't be opened, so it was dropped (\(domain) \(code))"
         }
     }
 

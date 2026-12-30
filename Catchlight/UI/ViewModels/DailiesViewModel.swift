@@ -172,10 +172,19 @@ final class DailiesViewModel {
                     return $0.id.uuidString > $1.id.uuidString
                 }
             pruneExpandedTakeIDs(live: Set(all.map(\.id)))
-            if !keepingNotice { lastError = nil }
+            if !keepingNotice && !keepsNotices { lastError = nil }
         } catch {
             report(.loadFailed)
         }
+    }
+
+    @ObservationIgnored private var keepsNotices = false
+
+    /// Save several drafts without one's success clearing the notice another's failure put up.
+    func keepingNotices(_ saves: () -> Void) {
+        keepsNotices = true
+        defer { keepsNotices = false }
+        saves()
     }
 
     /// Raise the "All tasks done. Stop reminding?" prompt.
@@ -532,7 +541,8 @@ final class DailiesViewModel {
             // un-deleted Takes are still eligible, so the next sweep (next app open) retries.
             report(.cleanupFailed)
         }
-        if deleted > 0 { reload() }
+        // Keeping any notice: the one above, or a save refused at the unlock this sweep follows.
+        if deleted > 0 { reload(keepingNotice: true) }
         return deleted
     }
 
