@@ -33477,6 +33477,118 @@
         }
       }
     },
+    "Keep your thoughts,\nprivately." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Gedanken festhalten,\nganz privat."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Conservez vos pensées,\nen toute confidentialité."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Conserva tus pensamientos,\nen privado."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Custodisci i tuoi pensieri,\nin privato."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Guarde seus pensamentos,\ncom privacidade."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bewaar je gedachten,\nprivé."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Guarde os seus pensamentos,\nem privacidade."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zachowaj swoje myśli,\nprywatnie."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Behåll dina tankar,\nprivat."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Gem dine tanker,\nprivat."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ta vare på tankene dine,\nprivat."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pidä ajatuksesi\nyksityisinä."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Düşüncelerinizi koruyun,\ngizlice."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "思いを、\nプライベートに記録。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "생각은 비공개로\n간직하세요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "私密地\n留存你的想法。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "保留你的想法，\n私密無虞。"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "เก็บความคิดของคุณ\nอย่างเป็นส่วนตัว"
+          }
+        }
+      }
+    },
     "Keeping it replaces any newer edit that may exist on another device when it syncs." : {
       "localizations" : {
         "de" : {
@@ -53853,7 +53965,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "無料で始めて、/ 思いを、/ プライベートに記録。"
+            "value" : "無料で始めて、\n思いを、\nプライベートに記録。"
           }
         },
         "ko" : {
@@ -53865,13 +53977,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "免费开始，/ 私密地\n留存你的想法。"
+            "value" : "免费开始，\n私密地\n留存你的想法。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "免費開始，／保留你的想法，／私密無虞。"
+            "value" : "免費開始，\n保留你的想法，\n私密無虞。"
           }
         },
         "th" : {

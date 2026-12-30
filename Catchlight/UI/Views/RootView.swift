@@ -125,6 +125,10 @@ struct RootView: View {
                 // swaps (owner 2026-06-14). On the onboarded path it simply
                 // crossfades to the timeline.
                 WelcomeContent(mode: .splash)
+                    // It stays on top until its fade ends, so it must let taps through or
+                    // the first one on the screen underneath is lost. While it holds, that
+                    // screen is inert anyway.
+                    .allowsHitTesting(false)
                     .transition(.opacity)
                     .zIndex(100)   // above content + overlays while it holds
             }
@@ -238,7 +242,11 @@ struct RootView: View {
             ConflictResolutionView()
                 .environment(app.dailiesVM)
         }
-        .sheet(isPresented: $ui.isPaywallPresented,
+        // Not asked for while the Storyboard cover is up: iOS 18 queues that sheet and
+        // shows it after the cover closes, even if the flag has been cleared by then.
+        .sheet(isPresented: Binding(
+                get: { ui.isPaywallPresented && !ui.isStoryboardPresented },
+                set: { ui.isPaywallPresented = $0 }),
                onDismiss: {
                    // Resolve a paywall-interrupted save (owner 2026-07-01): the
                    // held draft is written if the user subscribed while the

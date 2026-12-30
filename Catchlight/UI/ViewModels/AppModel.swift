@@ -278,11 +278,28 @@ final class AppModel {
         // Spotlight index, and per-save re-indexing alone left every un-resaved Take
         // invisible to system search after a transient false lapse. Re-index at the
         // current exposure (a no-op while locked or at `.none`).
-        subscription.onRecoveredFromLapse = { [weak self] in self?.reindexAllTakes() }
+        subscription.onRecoveredFromLapse = { [weak self] in
+            guard let self else { return }
+            // A purchase that waited for approval (Ask to Buy, a bank check) arrives here:
+            // close the paywall. If the app has locked meanwhile, this stops it coming
+            // back at the unlock.
+            ui.isPaywallPresented = false
+            self.subscription.clearLastError()
+            // Save a held draft now: a paywall still waiting behind another cover never
+            // appeared, so no `onDismiss` will. Unlocked only, as resolving while locked
+            // drops the draft (the unlock saves it instead).
+            // `self.`: the initializer's `lockState` parameter is the launch value.
+            if self.lockState == .unlocked { resolvePendingEntitledSave() }
+            reindexAllTakes()
+        }
 
-        // Quitting wipes an edit held across the lock: it is kept in memory only (HeldEdit).
+        // Quitting wipes an edit held across the lock and drops a draft held for the paywall:
+        // both are kept in memory only.
         NotificationCenter.default.addObserver(forName: UIApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.wipeHeldEdit() }
+            MainActor.assumeIsolated {
+                self?.wipeHeldEdit()
+                self?.pendingEntitledSave = nil
+            }
         }
 
         if needsOnboarding {
@@ -541,7 +558,7 @@ final class AppModel {
     /// The edit held across the lock, sealed; nil when none waits. The lock screen says one waits.
     private(set) var heldEdit: HeldEdit?
     var hasHeldEdit: Bool { heldEdit != nil }
-    /// A refused edit at the lock that couldn't even be sealed: the unlock says a save failed.
+    /// Typing held across the lock that couldn't be sealed or opened: the unlock says a save failed.
     private var heldEditLost = false
 
     /// After an unlock: the held edit is saved again quietly, and only if that save fails too does
@@ -609,9 +626,13 @@ final class AppModel {
             seedOnNextUnlock = false
         }
         rebind(to: store, keys: keys)   // bind the REAL store (and load the waiting conflicts) before the UI un-gates
+        openPaywallDraft(keys: keys)    // before the UI un-gates: a paywall closing then resolves it
         session.clearObscured()  // drop the privacy curtain so it can't flash post-Face ID
         lockState = .unlocked
         giveBackHeldEdit(keys: keys)
+        // A purchase approved while locked closed the paywall without saving the draft
+        // it was holding: there was nowhere to save it until now.
+        if subscriptionStatus.isEntitled && !ui.isPaywallPresented { resolvePendingEntitledSave() }
         if reindexAfterUnlock {
             // The body-level lock's index scrub ran at init (locked, empty store);
             // now the real store is bound, rebuild the type-label items once.
@@ -707,6 +728,7 @@ final class AppModel {
         relocking = true
         ui.commitInlineEdit?()
         relocking = false
+        sealPaywallDraft()                  // after the commit above, which may have held one; before the keys go
         ui.endEditingInPlace()              // drop in-place edit focus (the draft lives in DailiesView, torn down with the locked timeline)
         session.lock()                      // zero the session's keys + decrypted cache
         Wiring.clearSessionKeys()           // drop the cached keys used by sync
@@ -846,13 +868,41 @@ final class AppModel {
     /// inconsistent with the auth-retry branch and the relock auto-save, both
     /// of which preserve in-progress work. One slot: the paywall is modal, so
     /// at most one interrupted save can be pending.
-    private(set) var pendingEntitledSave: Take?
+    /// Sealed while the app is locked (`sealPaywallDraft`), opened again by the unlock.
+    private(set) var pendingEntitledSave: PaywallDraft?
 
     /// Hold a draft whose `ensureEntitled()` just returned false (the paywall is
     /// presenting) for the paywall's outcome, instead of discarding typed text.
     func holdDraftForPaywall(_ draft: Take) {
         DiagnosticsLog.shared.record(.paywallDraftHeld)
-        pendingEntitledSave = draft
+        pendingEntitledSave = .open(draft)
+    }
+
+    /// At the lock, while the store's keys are still bound: the held draft is sealed, so it
+    /// can't be read until the unlock. One that can't be sealed is dropped, and the unlock
+    /// says a save failed.
+    private func sealPaywallDraft() {
+        guard case .open(let draft)? = pendingEntitledSave else { return }
+        do {
+            guard let keys = boundKeys else { throw KeychainError.notFound }
+            pendingEntitledSave = .sealed(try HeldEdit(sealing: draft, keys: keys))
+        } catch {
+            pendingEntitledSave = nil
+            heldEditLost = true
+            DiagnosticsLog.shared.record(.paywallDraftDropped)
+        }
+    }
+
+    /// At the unlock: the sealed draft is readable again, still waiting for the paywall's outcome.
+    private func openPaywallDraft(keys: KeyHierarchy) {
+        guard case .sealed(let held)? = pendingEntitledSave else { return }
+        do {
+            pendingEntitledSave = .open(try held.open(keys: keys))
+        } catch {
+            pendingEntitledSave = nil
+            heldEditLost = true
+            DiagnosticsLog.shared.record(.paywallDraftDropped)
+        }
     }
 
     /// Resolve the held draft when the paywall dismisses: save it if the user is
@@ -864,7 +914,7 @@ final class AppModel {
     /// typing is on screen again with the save notice, not dropped with the paywall.
     func resolvePendingEntitledSave() {
         defer { pendingEntitledSave = nil }
-        guard let draft = pendingEntitledSave,
+        guard case .open(let draft)? = pendingEntitledSave,
               lockState == .unlocked,
               subscriptionStatus.isEntitled else {
             // The agreed policy (no subscription, no write) — but it DESTROYS typed text, so it

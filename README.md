@@ -1,6 +1,6 @@
 # Catchlight, the app codebase
 
-A zero-knowledge notes and reminders app for iPhone. Everything is encrypted on the device, there is no backend, and the whole thing works with the network switched off.
+A zero-knowledge notes and reminders app for iPhone. Everything is encrypted on the device, there's no server of ours, and capture, search and editing work with the network switched off.
 
 This started as the Phase 5 work, so the project setup, data model, encryption layer, local storage, sync engine, notifications, search and background tasks. It now carries the complete Phase 6 product UI as well, Dailies, the Focus row, Sequences, Search, Settings, onboarding and the paywall, all of it done as of 2026-06-09.
 
@@ -69,8 +69,8 @@ open Catchlight.xcodeproj  # set DEVELOPMENT_TEAM, then build/run on a device
 
 ## The non-negotiables
 
-- Zero knowledge, so no backend, no analytics, and nothing transmitted off the device anywhere.
+- Zero knowledge, so no server of ours, no analytics, and nothing you write is ever sent to us. Some things do leave the phone. Your sealed Takes go to a sync folder if you choose one. The share sheet asks a shared link's site for a preview. The App Store is asked about your subscription. Place reminders send Apple what you type in the place search and the coordinates you pick, your current location included, and load its map. Apple's Writing Tools, off unless you switch them on, send the Take you use them on to Apple. A change mustn't add to any of that.
 - `kSecAttrSynchronizable: false` on every Keychain item (`Keychain.swift`, `PINService.swift`).
 - Encryption is always on. Never optional, never toggleable.
-- Offline-first, so everything works with no network at all. Sync is additive, and local-only is a real way to run it.
-- The cloud folder holds your encrypted Takes and their encrypted index, plus three kinds of small unencrypted file, none holding anything you wrote. One holds the format version, the account's creation date and the app version. A sync lock names the device syncing and since when. Pairing files exist for 15 minutes while a second device is set up. Their format stays Apple-shaped: Windows and Android are worked out as each one is built, not designed for in advance.
+- Offline-first, so capture, search and editing work with no network at all, and no change may make something that works offline need a connection. Sync is additive, and local-only is a real way to run it.
+- Sync puts your encrypted Takes and their encrypted index in the cloud folder, plus a few small unencrypted files, none holding anything you wrote. One has the format version, the account's creation date and the app version. A sync lock has an ID for the device syncing and the time it started. Pairing files are for setting up a second device, which no app uses yet. Their format stays Apple-shaped: Windows and Android are worked out as each one is built, not designed for in advance. The apps also make an Import folder there for your own notes. Those files aren't encrypted, and they stay until you remove them.
