@@ -6,6 +6,7 @@
 The device and build calls need a phone and are proved by running the commands.
 """
 
+import json
 import os
 import sys
 import subprocess
@@ -135,6 +136,110 @@ class SameBuild(unittest.TestCase):
         self.assertFalse(device.same_build("c6e80ac+dirty", "c6e80ac"))
         self.assertFalse(device.same_build("1", "c6e80ac"))
         self.assertFalse(device.same_build(None, "c6e80ac"))
+
+
+class OnMain(unittest.TestCase):
+    """install builds only a commit that is on origin/main, unless Mark has approved it."""
+
+    @classmethod
+    def setUpClass(cls):
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.repo = os.path.realpath(tmp.name)
+        env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
+                   GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+
+        def git(*a):
+            return subprocess.run(["git", "-C", cls.repo, *a], capture_output=True, text=True,
+                                  check=True, env=env).stdout.strip()
+
+        def commit(name):
+            git("commit", "-q", "--allow-empty", "-m", name)
+            return git("rev-parse", "--short", "HEAD")
+        git("init", "-q", "-b", "main")
+        cls.older = commit("older")
+        cls.tip = commit("tip")
+        git("update-ref", "refs/remotes/origin/main", "HEAD")
+        cls.unmerged = commit("unmerged")
+        # A local branch with the remote's name must not count as main.
+        git("update-ref", "refs/heads/origin/main", "HEAD")
+
+    def args(self, approved=False):
+        return type("Args", (), {"ref": "x", "device": None, "dest": "/nonexistent/Catchlight.app",
+                                 "not_on_main_approved": approved, "allow_downgrade": False,
+                                 "data_change_approved": False, "launch": False})()
+
+    def test_commits_on_main_pass(self):
+        device.check_on_main(self.repo, self.older, self.args())
+        device.check_on_main(self.repo, self.tip, self.args())
+
+    def test_an_unmerged_commit_is_refused(self):
+        with self.assertRaisesRegex(device.Failure, "--not-on-main-approved"):
+            device.check_on_main(self.repo, self.unmerged, self.args())
+
+    def test_marks_approval_lets_it_through(self):
+        device.check_on_main(self.repo, self.unmerged, self.args(approved=True))
+
+    def test_a_missing_main_is_refused(self):
+        with tempfile.TemporaryDirectory() as empty:
+            subprocess.run(["git", "init", "-q", empty], check=True)
+            with self.assertRaises(device.Failure):
+                device.check_on_main(empty, self.tip, self.args())
+
+    def test_install_refuses_before_it_builds(self):
+        calls = []
+
+        def fake(cmd, *a, check=True, **k):
+            calls.append(cmd)
+            code, out = (1, "") if "merge-base" in cmd else (0, self.unmerged)
+            return out if check else (code, out)
+        saved = {n: getattr(device, n) for n in ("run", "repo_root", "find_device", "check_against_phone")}
+        device.run = fake
+        device.repo_root = lambda: self.repo
+        device.find_device = lambda _wanted: {"hardwareProperties": {"udid": "u"}}
+        device.check_against_phone = lambda *a: None
+        try:
+            with self.assertRaisesRegex(device.Failure, "not on origin/main"):
+                device.install_locked(self.args())
+        finally:
+            for name, value in saved.items():
+                setattr(device, name, value)
+        self.assertEqual([c for c in calls if "worktree" in c or c[0] != "git"], [])
+
+
+class PipedIntoPython(unittest.TestCase):
+    """The line Mark pastes pipes main's script into python3, so no checkout is trusted."""
+
+    def test_it_uses_a_fresh_clone_and_deletes_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = os.path.realpath(tmp)
+            remote, here = os.path.join(tmp, "remote"), os.path.join(tmp, "here")
+            os.mkdir(here)
+            env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
+                       GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+            for cmd in (["init", "-q", "-b", "main", remote],
+                        ["-C", remote, "commit", "-q", "--allow-empty", "-m", "merged"],
+                        ["-C", remote, "update-ref", "refs/pull/7/head", "HEAD"]):
+                subprocess.run(["git", *cmd], check=True, env=env)
+            # Files planted in the current folder must not be used in place of the real ones.
+            for name in ("argparse.py", "<stdin>"):
+                with open(os.path.join(here, name), "w") as f:
+                    f.write("raise SystemExit('ran a planted file')\n")
+            with open(device.__file__) as f:
+                source = f.read().split('if __name__ == "__main__":')[0]
+            source += (f"REPO_URL = {remote!r}\nBUILD_ROOT = {os.path.join(tmp, 'build')!r}\n"
+                       "root = repo_root()\n"
+                       "refs = subprocess.run(['git', '-C', root, 'for-each-ref', '--format=%(refname)'],\n"
+                       "                      capture_output=True, text=True, check=True).stdout.split()\n"
+                       "print(json.dumps([root, refs]))\n")
+            proc = subprocess.run([sys.executable, "-I", "-"], input=source, cwd=here,
+                                  capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            root, refs = json.loads(proc.stdout.splitlines()[-1])
+            self.assertEqual(os.path.dirname(root), os.path.join(tmp, "build"))
+            self.assertIn("refs/remotes/origin/main", refs)
+            self.assertIn("refs/remotes/pull/7", refs)
+            self.assertFalse(os.path.exists(root))
 
 
 class FreshInstall(unittest.TestCase):

@@ -11,6 +11,11 @@ incremental build leaves it at "1"). It installs that build and then reads the
 version back off the phone: the run fails unless the phone reports the commit that
 was built.
 
+`install` refuses a commit that is not on origin/main. The line for Mark to paste into
+Terminal runs main's copy of this script, from any folder, against a fresh clone:
+
+    curl -fsSL https://raw.githubusercontent.com/Considus/Catchlight-iOS/main/scripts/device/device.py | python3 -I - install --ref <full commit SHA>
+
 `logs` copies the diagnostics log out of the app's container and writes it as the
 same readable text the in-app Export produces. `--crashes` adds any Catchlight
 crash reports. Other apps' crash reports are copied to a temporary folder only to
@@ -21,6 +26,7 @@ Every device and build call has a hard deadline, and each leg prints its exit co
 """
 
 import argparse
+import atexit
 import datetime as dt
 import fcntl
 import json
@@ -33,6 +39,7 @@ import tempfile
 
 BUNDLE_ID = "com.considus.catchlight"
 SCHEME = "Catchlight"
+REPO_URL = "https://github.com/Considus/Catchlight-iOS.git"
 # The log's own path inside the app container (CatchlightCore DiagnosticsLog).
 DIAG_PATH = "Library/Application Support/catchlight-diagnostics.json"
 BUILD_ROOT = os.path.expanduser("~/CatchlightBuild")
@@ -45,6 +52,7 @@ DEVICE_TIMEOUT = 120
 CRASH_COPY_TIMEOUT = 300
 BUILD_TIMEOUT = 1800
 GIT_TIMEOUT = 120
+CLONE_TIMEOUT = 600
 
 
 class Failure(Exception):
@@ -195,7 +203,27 @@ def installed_build(device):
     return apps[0].get("version"), apps[0].get("bundleVersion")
 
 
+def fresh_clone():
+    """A new clone from GitHub, deleted when the script ends.
+
+    A checkout on this Mac can hold settings or hooks that git would run. This one
+    can't. Pull request heads come too, so the installed build's commit is known even
+    when its branch was squash-merged and deleted.
+    """
+    os.makedirs(BUILD_ROOT, exist_ok=True)
+    folder = tempfile.mkdtemp(prefix="repo-", dir=BUILD_ROOT)
+    atexit.register(shutil.rmtree, folder, ignore_errors=True)
+    run(["git", "clone", "--quiet", "--no-checkout",
+         "--config", "remote.origin.fetch=+refs/pull/*/head:refs/remotes/pull/*", REPO_URL, folder],
+        CLONE_TIMEOUT, cwd=folder, label="git clone")
+    return folder
+
+
 def repo_root():
+    """The checkout this script is in, or a fresh clone when it was piped into python3."""
+    # Python names a piped script "<stdin>".
+    if globals().get("__file__", "<stdin>") == "<stdin>":
+        return fresh_clone()
     here = os.path.dirname(os.path.abspath(__file__))
     out = run(["git", "-C", here, "rev-parse", "--show-toplevel"], GIT_TIMEOUT, label="git toplevel")
     return out.strip()
@@ -245,6 +273,23 @@ def cmd_install(args):
         lock.close()
 
 
+def check_on_main(root, sha, args):
+    """Refuse a commit that is not on GitHub's main, unless Mark has agreed to that build.
+
+    A build runs the commit's own build scripts inside Mark's login, so an unmerged
+    commit would run there before its review. The caller has just fetched origin.
+    """
+    # The full ref name, so a local branch or a tag called "origin/main" can't stand in for it.
+    on_main = run(["git", "-C", root, "merge-base", "--is-ancestor", sha, "refs/remotes/origin/main"],
+                  GIT_TIMEOUT, label="git on main", check=False)[0] == 0
+    if on_main:
+        return
+    if not args.not_on_main_approved:
+        raise Failure(f"{sha} is not on origin/main, so it has not been merged. Nothing was built. "
+                      "Ask Mark, then run again with --not-on-main-approved.")
+    print(f"[approved] {sha} is not on origin/main; Mark approved the install")
+
+
 def install_locked(args):
     device = find_device(args.device)
     udid = device["hardwareProperties"]["udid"]
@@ -254,6 +299,7 @@ def install_locked(args):
     sha = run(["git", "-C", root, "rev-parse", "--short", f"{args.ref}^{{commit}}"], GIT_TIMEOUT,
               label="git rev-parse").strip()
     print(f"target: {args.ref} at {sha}")
+    check_on_main(root, sha, args)
     check_against_phone(root, device, sha, args)
     print(f"building {sha}")
 
@@ -435,6 +481,8 @@ def main(argv=None):
     p_install = sub.add_parser("install", parents=[common], help="clean-build a ref and install it on the phone")
     p_install.add_argument("--ref", default="origin/main", help="git ref to build (default origin/main)")
     p_install.add_argument("--launch", action="store_true", help="relaunch the app on the new build")
+    p_install.add_argument("--not-on-main-approved", action="store_true",
+                           help="install a commit that is not on origin/main (only once Mark has agreed)")
     p_install.add_argument("--allow-downgrade", action="store_true",
                            help="install a build older than the phone's (only once Mark has agreed)")
     p_install.add_argument("--data-change-approved", action="store_true",
