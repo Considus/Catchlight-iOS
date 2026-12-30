@@ -244,10 +244,17 @@ final class PaywallApprovalTests: XCTestCase {
     /// The message is built after the wait, so it shows the state that failed.
     private func wait(_ what: @autoclosure () -> String, file: StaticString = #filePath, line: UInt = #line,
                       until condition: () -> Bool) async throws {
+        let began = Date()
         for _ in 0..<100 where !condition() {
             try await Task.sleep(for: .milliseconds(100))
         }
-        XCTAssertTrue(condition(), what(), file: file, line: line)
+        let inTime = condition()
+        print("PROBE wait line \(line): \(Date().timeIntervalSince(began)) s, met in time \(inTime)")
+        while !condition(), Date().timeIntervalSince(began) < 90 {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        if !inTime { print("PROBE late line \(line): met \(condition()) after \(Date().timeIntervalSince(began)) s") }
+        XCTAssertTrue(inTime, what(), file: file, line: line)
     }
 
     // MARK: - The testing store
