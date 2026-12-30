@@ -88,6 +88,21 @@ final class SceneUITests: XCTestCase {
         assertToolbarGround(0x05070A, "Onyx Dark ground", in: app)
     }
 
+    // THROWAWAY, never merge: fails on purpose with the Scene menu open, to prove that a
+    // failed run offers its result bundle.
+    func testBundleProof_failsOnPurpose() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--uitesting", "-appearanceMode", "night"]
+        app.launch()
+
+        swipeUpWhenReady(app.descendants(matching: .any).matching(identifier: "angle-tab").firstMatch)
+        let picker = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@", "Scene")).firstMatch
+        XCTAssertTrue(picker.waitForExistence(timeout: 5), "No Scene row in Settings")
+
+        choose("NoSuchScene", from: picker, in: app)
+    }
+
     // MARK: - The phone's Light and Dark switch
 
     func testSystemMode_openSettingsFollowsThePhoneFromLightToDark() {
