@@ -50,6 +50,7 @@ struct PaywallView: View {
             Color.ckBackground.ignoresSafeArea()
 
             GeometryReader { geo in
+              ScrollViewReader { page in
                 ScrollView {
                     // Owner 2026-06-21: the CTA sits inline under the price (its
                     // natural conversion spot). Flexible Spacers distribute the
@@ -98,6 +99,14 @@ struct PaywallView: View {
                 // own "paywall-dismiss" identifier and broke the UI tests.
                 .accessibilityIdentifier("paywall-sheet")
                 .scrollIndicators(.hidden)
+                .onChange(of: manager.lastError) { _, error in
+                    guard let error else { return }
+                    // At large text sizes the message can be more than a screen from the
+                    // button that failed. No anchor: nothing moves if it is already visible.
+                    withAnimation { page.scrollTo(Self.errorID) }
+                    UIAccessibility.post(notification: .announcement, argument: error)
+                }
+              }
             }
 
             dismissButton
@@ -261,6 +270,10 @@ struct PaywallView: View {
     // detail already lives in the Archivo price line directly above it.
     private var ctaText: String { String(localized: "Subscribe now") }
 
+    private static let errorID = "purchase-error"
+    /// How far down the sheet the close button reaches, with a little air.
+    private static let closeButtonReach: CGFloat = 60
+
     /// What went wrong with the last purchase or restore.
     @ViewBuilder
     private var purchaseError: some View {
@@ -272,6 +285,11 @@ struct PaywallView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity)
                 .accessibilityIdentifier("paywall-error")
+                // At accessibility sizes the page can scroll the message to the top, so
+                // the target includes room for the close button. The scroll ignores
+                // space reaching outside the view, so this has to be real padding.
+                .padding(.top, dynamicSize.isAccessibilitySize ? Self.closeButtonReach : 0)
+                .id(Self.errorID)
         }
     }
 

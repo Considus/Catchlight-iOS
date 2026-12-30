@@ -333,6 +333,13 @@ final class SubscriptionManager {
         isWorking = true
         defer { isWorking = false }
         lastError = nil
+        #if DEBUG
+        // A UI test cannot sign in to the App Store, so it gets the failure at once.
+        if restoreFailsForTesting {
+            lastError = String(localized: "Couldn't restore purchases. Please try again.")
+            return false
+        }
+        #endif
         do {
             try await AppStore.sync()
             await refreshEntitlements()
@@ -424,6 +431,9 @@ final class SubscriptionManager {
         statusIsForcedForTesting = true
         status = value
     }
+
+    /// Makes Restore purchases fail, for the paywall's UI test.
+    var restoreFailsForTesting = false
 
     /// Leaves the message a failed purchase leaves, for the paywall's UI test.
     func showPurchaseErrorForTesting() {

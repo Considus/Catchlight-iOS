@@ -46,6 +46,36 @@ final class PaywallErrorUITests: XCTestCase {
         XCTAssertLessThanOrEqual(subscribe.frame.minY - error.frame.maxY, 24, "the error is not just above Subscribe")
     }
 
+    /// At the largest text size that place is more than a screen above Restore
+    /// purchases, so the page has to scroll to a failure when it appears.
+    func testFailedRestore_atLargestText_bringsTheErrorOnScreen() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--uitesting", "--uitesting-lapsed", "--uitesting-restore-error",
+                               "-appearanceMode", "daylight",
+                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        let sheet = anyElement(in: app, id: "paywall-sheet")
+        XCTAssertTrue(sheet.waitForExistence(timeout: 10))
+        let restore = anyElement(in: app, id: "paywall-restore")
+        for _ in 0..<20 where !(restore.exists && restore.isHittable) { app.swipeUp() }
+        XCTAssertTrue(restore.isHittable)
+        restore.tap()
+
+        let error = anyElement(in: app, id: "paywall-error")
+        XCTAssertTrue(error.waitForExistence(timeout: 5), "no error after the failed restore")
+        let onScreen = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            error.frame.minY >= sheet.frame.minY && error.frame.maxY <= app.windows.firstMatch.frame.height
+        }, object: nil)
+        let result = XCTWaiter().wait(for: [onScreen], timeout: 5)
+        keepScreenshot("paywall-restore-error-largest-text", of: app)
+        XCTAssertEqual(result, .completed,
+                       "the error is off screen (frame \(error.frame), sheet top \(sheet.frame.minY))")
+        let dismiss = anyElement(in: app, id: "paywall-dismiss")
+        XCTAssertTrue(dismiss.exists)
+        XCTAssertFalse(error.frame.intersects(dismiss.frame),
+                       "the close button covers the error (error \(error.frame), button \(dismiss.frame))")
+    }
+
     /// Restore purchases is lower down and leaves its failure in the same place, so
     /// that place has to still be on screen after scrolling down to tap it.
     func testError_staysOnScreen_whenScrolledToRestorePurchases() {
