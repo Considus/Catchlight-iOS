@@ -58,7 +58,7 @@ struct PaywallView: View {
                     // renewals / restore / terms block is pushed to the bottom so the
                     // lower half reads calm rather than clustered or empty.
                     VStack(spacing: 22) {
-                        hero
+                        hero(width: geo.size.width)
                         eyebrow
                         valueProps
                         // Least gap that keeps the Redeem code line clear of the fold on the small iPhone.
@@ -81,8 +81,8 @@ struct PaywallView: View {
                         legalBlock
                         Spacer(minLength: 14)
                     }
-                    .padding(.horizontal, 24)
-                    .padding(.top, 26)   // standard heading line (HiFi v1.11.3)
+                    .padding(.horizontal, PaywallHeadingFit.sidePadding)
+                    .padding(.top, PaywallHeadingFit.headingTop)   // standard heading line (HiFi v1.11.3)
                     .padding(.bottom, 24)
                     .frame(maxWidth: .infinity)
                     // Fill the viewport so the Spacers distribute; only actually
@@ -107,12 +107,15 @@ struct PaywallView: View {
 
     // MARK: - Sections
 
-    private var hero: some View {
+    private func hero(width: CGFloat) -> some View {
         // Owner-chosen conversion heading (2026-06-21): the core privacy promise, led
         // by the free trial while it is on offer. One clause per line, for rhythm.
-        Text(Self.heading(for: manager))
-            .ckDisplay(size: 38, relativeTo: nil)
-            .lineSpacing(CatchlightFont.tightLeading(size: 38))
+        let heading = Self.heading(for: manager)
+        // Smaller only where the first line would run into the close button.
+        let points = PaywallHeadingFit.points(for: heading, width: width)
+        return Text(heading)
+            .ckDisplay(size: points, relativeTo: nil)
+            .lineSpacing(CatchlightFont.tightLeading(size: points))
             .foregroundStyle(Color.ckTextPrimary)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
@@ -381,11 +384,11 @@ struct PaywallView: View {
                 // Matches the Storyboard / Shot List modal-close × (owner 2026-06-29).
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(Color.ckTextSecondary)
-                .frame(width: 44, height: 44)
+                .frame(width: PaywallHeadingFit.closeSide, height: PaywallHeadingFit.closeSide)
                 .contentShape(Rectangle())
         }
-        .padding(.top, 12)
-        .padding(.trailing, 8)
+        .padding(.top, PaywallHeadingFit.closeTop)
+        .padding(.trailing, PaywallHeadingFit.closeTrailing)
         .accessibilityLabel("Close paywall")
         .accessibilityIdentifier("paywall-dismiss")
     }
