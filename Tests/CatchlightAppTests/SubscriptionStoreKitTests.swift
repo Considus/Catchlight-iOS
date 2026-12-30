@@ -51,6 +51,18 @@ final class SubscriptionStoreKitTests: XCTestCase {
         session = nil
     }
 
+    // MARK: - The app hosting these tests
+
+    /// A StoreKit call made before a testing session exists goes to Apple's sandbox, where
+    /// a later test purchase waits on a sign-in that nobody answers.
+    func testTheTestHostMakesNoStoreKitCallsOfItsOwn() async {
+        let manager = SubscriptionManager(defaults: isolatedDefaults())
+
+        await CatchlightApp.readStoreAtLaunch(manager)
+
+        XCTAssertNil(manager.annual, "the app read the store while only hosting the tests")
+    }
+
     // MARK: - S2 buy with the trial
 
     func testS2_buyWithTrial_isTrial_andThePaywallCloses() async throws {
