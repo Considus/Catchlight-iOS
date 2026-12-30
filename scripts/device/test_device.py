@@ -238,6 +238,19 @@ class SigningSession(unittest.TestCase):
         with self.assertRaisesRegex(device.Failure, "Terminal"):
             device.check_can_sign()
 
+    def test_the_refusal_gives_the_line_to_paste(self):
+        self.session("System")
+        with self.assertRaises(device.Failure) as caught:
+            device.check_can_sign()
+        self.assertIn("refs/heads/main", str(caught.exception))
+        self.assertNotIn("same command", str(caught.exception))
+
+    def test_a_lookup_that_cannot_run_does_not_block(self):
+        def fake(cmd, *a, **k):
+            raise device.Failure("launchctl managername did not finish within 120s")
+        device.run = fake
+        device.check_can_sign()
+
     def test_the_login_session_passes(self):
         self.session("Aqua")
         device.check_can_sign()

@@ -236,12 +236,18 @@ def check_can_sign():
     certificate or the Apple account, so xcodebuild only fails at the end. This asks
     launchd for the session's name and reads nothing about keys or certificates.
     """
-    code, out = run(["launchctl", "managername"], GIT_TIMEOUT, label="launchctl managername",
-                    check=False)
+    try:
+        code, out = run(["launchctl", "managername"], GIT_TIMEOUT, label="launchctl managername",
+                        check=False)
+    except Failure:
+        return  # no answer: let the install carry on
     if code == 0 and out.strip() == "System":
         raise Failure("this session can't sign apps: it belongs to a background service (such as "
                       "the Hermes gateway), not to the person logged in to the Mac. Nothing was "
-                      "built or installed. Run the same command in Terminal.")
+                      "built or installed. Mark can paste this into Terminal, from any folder: "
+                      "curl -fsSL https://raw.githubusercontent.com/Considus/Catchlight-iOS/"
+                      "refs/heads/main/scripts/device/device.py | python3 -I - install "
+                      "--ref <full commit SHA>")
 
 
 def cmd_install(args):
