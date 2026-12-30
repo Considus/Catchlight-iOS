@@ -164,6 +164,8 @@ final class OnboardingViewModel {
 
     /// Free-selection tap handler, indexed into `bank`.
     func tapBankWord(at index: Int) {
+        let usedBefore = usedBankIndices.count   // Throwaway probe. Never merged.
+        defer { TapProbe.tile(placed: usedBankIndices.count > usedBefore) }
         guard !flashError else { return }
         guard bank.indices.contains(index) else { return }
         guard !usedBankIndices.contains(index) else { return }
@@ -214,6 +216,7 @@ final class OnboardingViewModel {
                 self.slots = [nil, nil, nil]
                 self.usedBankIndices = []
                 self.flashError = false
+                TapProbe.note("reset")   // Throwaway probe. Never merged.
             }
         }
     }

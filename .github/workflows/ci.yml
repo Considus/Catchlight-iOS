@@ -91,7 +91,7 @@ jobs:
     # and no simulator runtime boot, so this job is cheap.
     name: iOS (Release build)
     # Not in the nightly, which is only the tests.
-    if: ${{ !(github.event_name == 'schedule' || inputs.nightly) }}
+    if: false   # Throwaway probe branch: save the runner. Never merged.
     runs-on: macos-15
     steps:
       - name: Checkout
@@ -165,7 +165,9 @@ jobs:
           # required and never reports — which blocks every merge to main until
           # branch protection is updated to match. Change both together.
           # Every event runs both legs.
-        destination: ["platform=iOS Simulator,name=iPhone 16,OS=18.5", "platform=iOS Simulator,name=iPhone 16,OS=latest"]
+        # Throwaway probe: the failing OS only, three times over.
+        destination: ["platform=iOS Simulator,name=iPhone 16,OS=18.5"]
+        part: [1, 2, 3]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -314,6 +316,8 @@ jobs:
           # xcodebuild passes only TEST_RUNNER_-prefixed variables to the tests, minus the
           # prefix. RefundRequestTests fail, not skip, when StoreKit isn't connected.
           TEST_RUNNER_CI: "true"
+          TEST_RUNNER_TAPPROBE_WALK_MINUTES: "20"
+          TEST_RUNNER_TAPPROBE_RAPID_MINUTES: "50"
         run: |
           # The core flows: create, edit, shape, Obie, search and settings (CoreFlows), the
           # tap-count anchors (TwoTapRegression), a sweep of every screen's touch targets
@@ -327,9 +331,20 @@ jobs:
               for CLASS in "${UI_SMOKE[@]}"; do SCOPE+=("-only-testing:CatchlightUITests/$CLASS"); done
             fi
           fi
-          echo "event=$EVENT destination=$DESTINATION scope=${SCOPE[*]:-all tests}"
+          # Throwaway probe: only the probe class, with its result bundle kept.
           xcodebuild test \
             -project Catchlight.xcodeproj \
             -scheme Catchlight \
             -destination "$DESTINATION" \
-            ${SCOPE[@]+"${SCOPE[@]}"}
+            -only-testing:CatchlightUITests/TileTapProbeUITests \
+            -resultBundlePath "$RUNNER_TEMP/probe.xcresult" \
+            -collect-test-diagnostics never
+
+      - name: Upload the result bundle
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tile-probe-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/probe.xcresult
+          retention-days: 14
+          if-no-files-found: ignore
