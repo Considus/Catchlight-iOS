@@ -303,8 +303,9 @@ final class SubscriptionManager {
                 }
                 await refreshEntitlements()
                 if status.isEntitled && status != .unknown { return true }
-                // StoreKit can report success and hand back an old expired or refunded
-                // transaction, or one that fails verification. Say so, never nothing.
+                // StoreKit can report success and hand back one that fails verification,
+                // or an old expired or refunded transaction (seen only on iOS 27.3's
+                // test store). Say so, never nothing.
                 lastError = String(localized: "Purchase couldn't complete. Please try again.")
                 return false
             case .pending:

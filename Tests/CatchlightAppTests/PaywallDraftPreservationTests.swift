@@ -115,6 +115,128 @@ final class PaywallDraftPreservationTests: XCTestCase {
         XCTAssertTrue(try store.allTakes().isEmpty)
     }
 
+    // MARK: - Across the app lock
+
+    private let typed = "typed while the trial ran out"
+
+    /// Whether `text` can be found anywhere in what the app holds for the paywall.
+    private func heldDraft(of app: AppModel, contains text: String) -> Bool {
+        var dumped = ""
+        dump(app.pendingEntitledSave, to: &dumped)
+        if dumped.contains(text) { return true }
+        guard case .sealed(let held)? = app.pendingEntitledSave else { return false }
+        return held.sealed.range(of: Data(text.utf8)) != nil
+    }
+
+    func testRelock_sealsTheHeldDraft() async throws {
+        let (app, _) = await makeUnlocked(status: .lapsed)
+        let draft = Take(blocks: [.textLine(typed)])
+        XCTAssertEqual(app.commitEditedTake(draft), .heldForPaywall)
+        XCTAssertTrue(heldDraft(of: app, contains: typed), "the check can't see readable text, so the test proves nothing")
+
+        app.relock()
+
+        XCTAssertEqual(app.pendingEntitledSave?.id, draft.id, "the draft must still be held")
+        XCTAssertFalse(heldDraft(of: app, contains: typed), "the held draft is readable while locked")
+    }
+
+    /// The lock itself commits the open editor, which is when a lapsed user's draft is held.
+    func testRelock_sealsADraftHeldByTheLockItself() async throws {
+        let (app, _) = await makeUnlocked(status: .lapsed)
+        let draft = Take(blocks: [.textLine(typed)])
+        app.ui.commitInlineEdit = { _ = app.commitEditedTake(draft) }
+
+        app.relock()
+
+        XCTAssertEqual(app.pendingEntitledSave?.id, draft.id)
+        XCTAssertFalse(heldDraft(of: app, contains: typed), "the held draft is readable while locked")
+    }
+
+    func testApprovedWhileLocked_theUnlockSavesTheSealedDraft_asTyped() async throws {
+        let (app, store) = await makeUnlocked(status: .lapsed)
+        XCTAssertEqual(app.commitEditedTake(Take(blocks: [.textLine(typed)])), .heldForPaywall)
+        app.relock()
+
+        app.subscription.forceStatusForTesting(.subscribed)
+        app.subscription.onRecoveredFromLapse?()
+        await app.attemptUnlock()
+
+        XCTAssertEqual(try store.allTakes().map(\.plainText), [typed])
+        XCTAssertNil(app.pendingEntitledSave)
+    }
+
+    /// Still lapsed after two locks: the paywall is still up, and its outcome decides.
+    func testStillLapsed_theDraftSurvivesTwoLocks_andIsSavedOnSubscribing() async throws {
+        let (app, store) = await makeUnlocked(status: .lapsed)
+        XCTAssertEqual(app.commitEditedTake(Take(blocks: [.textLine(typed)])), .heldForPaywall)
+        for _ in 1...2 {
+            app.relock()
+            XCTAssertFalse(heldDraft(of: app, contains: typed), "the held draft is readable while locked")
+            await app.attemptUnlock()
+        }
+        XCTAssertTrue(app.ui.isPaywallPresented)
+        XCTAssertTrue(try store.allTakes().isEmpty, "nothing may be written while held")
+
+        app.subscription.forceStatusForTesting(.subscribed)
+        app.resolvePendingEntitledSave()
+
+        XCTAssertEqual(try store.allTakes().map(\.plainText), [typed])
+    }
+
+    /// Keys that can't open it: the draft is lost, and the user is told a save failed.
+    func testUnlockWithOtherKeys_saysASaveFailed() async throws {
+        let store = InMemoryTakeStore()
+        let subscription = SubscriptionManager()
+        subscription.forceStatusForTesting(.lapsed)
+        let otherKeys = LockedFlag()
+        let app = AppModel(
+            needsOnboarding: false, initialStore: InMemoryTakeStore(), session: SessionController(),
+            makeStoreFromKeys: { _ in store },
+            unlockKeys: { KeyHierarchy(masterKeyBytes: Data(repeating: otherKeys.get() ? 8 : 7, count: 32)) },
+            lockState: .locked, subscription: subscription)
+        await app.attemptUnlock()
+        XCTAssertEqual(app.commitEditedTake(Take(blocks: [.textLine(typed)])), .heldForPaywall)
+        app.relock()
+
+        otherKeys.set()
+        await app.attemptUnlock()
+
+        XCTAssertNil(app.pendingEntitledSave)
+        XCTAssertEqual(app.dailiesVM.lastError, "Couldn't save that Take.")
+        XCTAssertTrue(try store.allTakes().isEmpty)
+    }
+
+    /// No keys to seal it with: the draft is dropped at the lock, never left readable, and the
+    /// unlock says a save failed.
+    func testRelockWithNoKeys_dropsTheDraft_andTheUnlockSaysASaveFailed() async throws {
+        let store = InMemoryTakeStore()
+        let subscription = SubscriptionManager()
+        subscription.forceStatusForTesting(.lapsed)
+        // Unlocked from the start, so no unlock has bound any keys.
+        let app = AppModel(
+            needsOnboarding: false, initialStore: InMemoryTakeStore(), session: SessionController(),
+            makeStoreFromKeys: { _ in store }, unlockKeys: testUnlockKeys,
+            lockState: .unlocked, subscription: subscription)
+        XCTAssertEqual(app.commitEditedTake(Take(blocks: [.textLine(typed)])), .heldForPaywall)
+
+        app.relock()
+
+        XCTAssertEqual(app.lockState, .locked)
+        XCTAssertNil(app.pendingEntitledSave, "a draft that can't be sealed must not stay readable")
+
+        await app.attemptUnlock()
+        XCTAssertEqual(app.dailiesVM.lastError, "Couldn't save that Take.")
+        XCTAssertTrue(try store.allTakes().isEmpty)
+    }
+
+    func testQuitting_dropsTheHeldDraft() async throws {
+        let (app, _) = await makeUnlocked(status: .lapsed)
+        XCTAssertEqual(app.commitEditedTake(Take(blocks: [.textLine(typed)])), .heldForPaywall)
+        app.relock()
+        NotificationCenter.default.post(name: UIApplication.willTerminateNotification, object: nil)
+        XCTAssertNil(app.pendingEntitledSave)
+    }
+
     /// The manager owns the recovery hook, so the hook must not own the manager.
     func testRecoveryHook_doesNotKeepTheSubscriptionManagerAlive() {
         weak var released: SubscriptionManager?

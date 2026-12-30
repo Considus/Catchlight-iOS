@@ -53965,7 +53965,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "無料で始めて、/ 思いを、/ プライベートに記録。"
+            "value" : "無料で始めて、\n思いを、\nプライベートに記録。"
           }
         },
         "ko" : {
@@ -53977,13 +53977,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "免费开始，/ 私密地\n留存你的想法。"
+            "value" : "免费开始，\n私密地\n留存你的想法。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "免費開始，／保留你的想法，／私密無虞。"
+            "value" : "免費開始，\n保留你的想法，\n私密無虞。"
           }
         },
         "th" : {
