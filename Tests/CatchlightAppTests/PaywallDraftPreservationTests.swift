@@ -206,6 +206,29 @@ final class PaywallDraftPreservationTests: XCTestCase {
         XCTAssertTrue(try store.allTakes().isEmpty)
     }
 
+    /// No keys to seal it with: the draft is dropped at the lock, never left readable, and the
+    /// unlock says a save failed.
+    func testRelockWithNoKeys_dropsTheDraft_andTheUnlockSaysASaveFailed() async throws {
+        let store = InMemoryTakeStore()
+        let subscription = SubscriptionManager()
+        subscription.forceStatusForTesting(.lapsed)
+        // Unlocked from the start, so no unlock has bound any keys.
+        let app = AppModel(
+            needsOnboarding: false, initialStore: InMemoryTakeStore(), session: SessionController(),
+            makeStoreFromKeys: { _ in store }, unlockKeys: testUnlockKeys,
+            lockState: .unlocked, subscription: subscription)
+        XCTAssertEqual(app.commitEditedTake(Take(blocks: [.textLine(typed)])), .heldForPaywall)
+
+        app.relock()
+
+        XCTAssertEqual(app.lockState, .locked)
+        XCTAssertNil(app.pendingEntitledSave, "a draft that can't be sealed must not stay readable")
+
+        await app.attemptUnlock()
+        XCTAssertEqual(app.dailiesVM.lastError, "Couldn't save that Take.")
+        XCTAssertTrue(try store.allTakes().isEmpty)
+    }
+
     func testQuitting_dropsTheHeldDraft() async throws {
         let (app, _) = await makeUnlocked(status: .lapsed)
         XCTAssertEqual(app.commitEditedTake(Take(blocks: [.textLine(typed)])), .heldForPaywall)
