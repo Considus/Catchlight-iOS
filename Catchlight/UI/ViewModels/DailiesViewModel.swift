@@ -154,7 +154,10 @@ final class DailiesViewModel {
 
     // MARK: - Loading
 
-    func reload() {
+    /// - Parameter keepingNotice: leave a notice already up where it is. The timeline's own
+    ///   appearance passes true: a save refused during the unlock is reported just before the
+    ///   timeline appears, and clearing it there meant nobody saw it.
+    func reload(keepingNotice: Bool = false) {
         do {
             let all = try store.allTakes()
             obie = all.first { $0.isObie }
@@ -169,7 +172,7 @@ final class DailiesViewModel {
                     return $0.id.uuidString > $1.id.uuidString
                 }
             pruneExpandedTakeIDs(live: Set(all.map(\.id)))
-            lastError = nil
+            if !keepingNotice { lastError = nil }
         } catch {
             report(.loadFailed)
         }
