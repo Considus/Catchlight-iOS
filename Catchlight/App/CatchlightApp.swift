@@ -381,6 +381,25 @@ struct CatchlightApp: App {
         return take
     }
 
+    /// True when the app is only hosting the unit tests. Its own StoreKit calls would then
+    /// run before a test's StoreKit testing session exists and go to Apple's sandbox, where
+    /// a later test purchase waits on a sign-in that nobody answers.
+    static var hostsUnitTests: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        #else
+        false
+        #endif
+    }
+
+    /// The app's first StoreKit calls. `startObservingUpdates` is idempotent.
+    static func readStoreAtLaunch(_ subscription: SubscriptionManager) async {
+        guard !hostsUnitTests else { return }
+        subscription.startObservingUpdates()
+        await subscription.loadProduct()
+        await subscription.refreshEntitlements()
+    }
+
     var body: some Scene {
         WindowGroup {
             // Root GeometryReader: the ONE place the real window safe-area
@@ -437,11 +456,9 @@ struct CatchlightApp: App {
                 // share sheet's own completion handler.
                 ExportCoordinator.sweepStaleExports()
                 // Task 6.21: kick off the subscription state machine on first
-                // launch. `startObservingUpdates` is idempotent; entitlements
-                // are then re-checked on every scenePhase → .active.
-                subscriptionRef.startObservingUpdates()
-                await subscriptionRef.loadProduct()
-                await subscriptionRef.refreshEntitlements()
+                // launch. Entitlements are then re-checked on every
+                // scenePhase → .active.
+                await Self.readStoreAtLaunch(subscriptionRef)
             }
             // Task 6.19 — Spotlight deep link. iOS routes a Spotlight tap on
             // a Catchlight result through this activity type; we pull the
@@ -557,6 +574,7 @@ struct CatchlightApp: App {
                 // (no key needed), so it's fine here regardless of lock state.
                 app.dailiesVM.refreshSnoozedReminders()
                 Task { @MainActor in
+                    guard !Self.hostsUnitTests else { return }
                     await subscriptionRef.refreshEntitlements()
                 }
                 // Task 6.13 — surface a stale/unresolvable cloud-folder
