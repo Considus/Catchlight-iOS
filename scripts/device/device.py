@@ -258,7 +258,29 @@ def cmd_status(args):
     return 0
 
 
+def check_can_sign():
+    """Stop before the long build in a session that can't sign it.
+
+    A background service runs in the System session, which can't reach the signing
+    certificate or the Apple account, so xcodebuild only fails at the end. This asks
+    launchd for the session's name and reads nothing about keys or certificates.
+    """
+    try:
+        code, out = run(["launchctl", "managername"], GIT_TIMEOUT, label="launchctl managername",
+                        check=False)
+    except Failure:
+        return  # no answer: let the install carry on
+    if code == 0 and out.strip() == "System":
+        raise Failure("this session can't sign apps: it belongs to a background service (such as "
+                      "the Hermes gateway), not to the person logged in to the Mac. Nothing was "
+                      "built or installed. Mark can paste this into Terminal, from any folder: "
+                      "curl -fsSL https://raw.githubusercontent.com/Considus/Catchlight-iOS/"
+                      "refs/heads/main/scripts/device/device.py | python3 -I - install "
+                      "--ref <full commit SHA>")
+
+
 def cmd_install(args):
+    check_can_sign()
     os.makedirs(BUILD_ROOT, exist_ok=True)
     # One install at a time: sessions run side by side, and a second build would
     # race the first for the phone and for Xcode's package cache.
