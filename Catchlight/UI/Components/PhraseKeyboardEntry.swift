@@ -215,6 +215,8 @@ struct PhraseTextField: UIViewRepresentable {
     let isLast: Bool
     let accessory: UIView?
     let registry: PhraseFieldRegistry
+    /// The word held for another box, read when the keyboard moves there.
+    var word: (Int) -> String
     /// Called on every raw change with the field's text — the grid handles the rest.
     var onTextChange: (String) -> Void
 
@@ -285,8 +287,13 @@ struct PhraseTextField: UIViewRepresentable {
         }
 
         private func moveKeyboard() {
-            guard let next = parent.focusedIndex, next != parent.index else { return }
-            parent.registry[next]?.becomeFirstResponder()
+            guard let next = parent.focusedIndex, next != parent.index,
+                  let box = parent.registry[next] else { return }
+            // A whole phrase has only just filled that box: show its word before it can take a
+            // key, or the key replaces it.
+            let word = parent.word(next)
+            if box.text != word { box.text = word }
+            box.becomeFirstResponder()
         }
 
         func textFieldDidBeginEditing(_ tf: UITextField) {

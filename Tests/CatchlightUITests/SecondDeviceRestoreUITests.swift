@@ -54,6 +54,9 @@ final class SecondDeviceRestoreUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
         first.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard did not come up")
+        // Keys sent while the keyboard is still sliding up are dropped.
+        dismissKeyboardIntroductionIfPresent()
+        waitUntilStill(app.keyboards.firstMatch)
 
         let phrase = ["abandon", "ability", "able", "about", "above", "absent",
                       "absorb", "abstract", "absurd", "abuse", "access", "accident"]

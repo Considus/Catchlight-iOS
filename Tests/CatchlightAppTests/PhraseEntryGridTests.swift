@@ -48,6 +48,7 @@ final class PhraseEntryGridTests: XCTestCase {
         window = nil
     }
 
+    /// A guard: this one passed before the fix too. The six-millisecond test reproduces the fault.
     func testKeysArrivingWithNoPauseAllLandInTheirBoxes() throws {
         try type(words.joined(separator: " "), pause: 0)
         XCTAssertEqual(entry.fields, words)
@@ -83,6 +84,34 @@ final class PhraseEntryGridTests: XCTestCase {
         let numbered = words.enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: " ")
         try focused().insertText(numbered)
         settle(0.5)
+        XCTAssertEqual(entry.fields, words)
+    }
+
+    /// The keyboard moves to box 12 within the insert, so box 12 must already show its word or
+    /// the next key replaces it.
+    func testALetterStraightAfterAWholePhraseIsAddedToTheLastWord() throws {
+        try focused().insertText(words.joined(separator: " "))
+        try focused().insertText("x")
+        settle(0.5)
+        XCTAssertEqual(entry.fields, words.dropLast() + ["accidentx"])
+    }
+
+    func testASpaceStraightAfterAWholePhraseKeepsTheLastWord() throws {
+        try focused().insertText(words.joined(separator: " "))
+        try focused().insertText(" ")
+        settle(0.5)
+        XCTAssertEqual(entry.fields, words)
+    }
+
+    /// Very large text puts the boxes in one column, where the lower ones are not built yet.
+    func testTypingAtTheLargestTextSizeFillsEveryBox() throws {
+        window.endEditing(true)
+        window.rootViewController = UIHostingController(
+            rootView: Host(entry: entry).environment(\.dynamicTypeSize, .accessibility5))
+        settle(0.5)
+        XCTAssertTrue(try box(1).becomeFirstResponder())
+        settle(0.3)
+        try type(words.joined(separator: " "), pause: 0.05)
         XCTAssertEqual(entry.fields, words)
     }
 

@@ -59,6 +59,7 @@ struct PhraseEntryGrid: View {
                                     isLast: index == 11,
                                     accessory: accessory,
                                     registry: registry,
+                                    word: { fields[$0] },
                                     onTextChange: { handleChange(index, $0) })
                         .frame(maxWidth: .infinity, minHeight: 22)
                 }
