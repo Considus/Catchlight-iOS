@@ -42,6 +42,12 @@ final class SubscriptionStoreKitTests: XCTestCase {
         session.resetToDefaultState()
         session.disableDialogs = true
         session.clearTransactions()
+        print("store after clearing: \(await storeReads())")
+        // StoreKit can report the last test's purchase after the store is cleared, and
+        // then `purchase()` hands it back without selling anything.
+        if let held = await leftoverPurchase(waiting: 30) {
+            XCTFail("StoreKit still reports an earlier purchase: \(held)")
+        }
     }
 
     override func tearDown() async throws {
@@ -49,6 +55,40 @@ final class SubscriptionStoreKitTests: XCTestCase {
         session?.resetToDefaultState()
         session?.clearTransactions()
         session = nil
+    }
+
+    // MARK: - A store that starts empty
+
+    func testSetup_seesAPurchaseStoreKitStillHolds() async throws {
+        try await buy(on: try await makeManager())
+
+        let held = await leftoverPurchase(waiting: 0)
+        XCTAssertNotNil(held, "a bought trial must be reported")
+
+        session.clearTransactions()
+        let cleared = await leftoverPurchase(waiting: 30)
+        XCTAssertNil(cleared, "a cleared store has nothing to report")
+    }
+
+    // MARK: - Probe, never merge
+
+    func testProbe_buyAgainThenHeading() async throws {
+        for round in 1...150 {
+            print("PROBE round \(round) buyAgain")
+            do {
+                try await testS6_buyAgainAfterLapse_isEditable_andRebuildsSpotlight()
+                try await tearDown()
+                try await setUp()
+                print("PROBE round \(round) heading")
+                try await testS6_heading_trialUsedUp_dropsStartFree()
+                try await tearDown()
+                try await setUp()
+            } catch {
+                print("PROBE round \(round) threw \(error)")
+                try await tearDown()
+                try await setUp()
+            }
+        }
     }
 
     // MARK: - The app hosting these tests
@@ -343,7 +383,23 @@ final class SubscriptionStoreKitTests: XCTestCase {
         }
         let reads = bought ? "" : await storeReadsNowAndLater()
         XCTAssertTrue(bought, "purchase failed: \(describe(bought, manager)) \(reads)")
+        print("after the purchase: \(await storeReads())")
         try await expect(manager, becomes: .trial)
+    }
+
+    /// What StoreKit still reports as bought, once it has had `seconds` to forget it.
+    private func leftoverPurchase(waiting seconds: Double) async -> String? {
+        let deadline = Date().addingTimeInterval(seconds)
+        while true {
+            var entitled: [String] = []
+            for await result in Transaction.currentEntitlements {
+                entitled.append(summary(of: result))
+            }
+            let latest = await Transaction.latest(for: SubscriptionManager.annualProductID).map { summary(of: $0) }
+            if entitled.isEmpty && latest == nil { return nil }
+            if Date() >= deadline { return "currentEntitlements \(entitled), latest \(latest ?? "none")" }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
     }
 
     /// What StoreKit answers over the next few seconds, for a failure message. An answer
@@ -373,7 +429,8 @@ final class SubscriptionStoreKitTests: XCTestCase {
     private func summary(of result: VerificationResult<StoreKit.Transaction>) -> String {
         let transaction = result.unsafePayloadValue
         let verified = if case .verified = result { "verified" } else { "unverified" }
-        return "id \(transaction.id) \(verified) expires \(String(describing: transaction.expirationDate)) "
+        return "id \(transaction.id) \(verified) bought \(transaction.purchaseDate) "
+            + "expires \(String(describing: transaction.expirationDate)) "
             + "revoked \(String(describing: transaction.revocationDate))"
     }
 
@@ -381,7 +438,10 @@ final class SubscriptionStoreKitTests: XCTestCase {
     /// expired trial back instead, so tap again, checking each failed tap says so.
     private func buyAfterLapse(on manager: SubscriptionManager) async -> Bool {
         for _ in 0..<3 {
-            if await manager.purchase() { return true }
+            if await manager.purchase() {
+                print("after buying again: \(await storeReads())")
+                return true
+            }
             XCTAssertEqual(manager.lastError, couldNotComplete, describe(false, manager))
         }
         return false
@@ -399,7 +459,8 @@ final class SubscriptionStoreKitTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(100))
             await manager.refreshEntitlements()
         }
-        XCTAssertEqual(manager.status, status, file: file, line: line)
+        let reads = manager.status == status ? "" : await storeReadsNowAndLater()
+        XCTAssertEqual(manager.status, status, reads, file: file, line: line)
     }
 
     private func wait(_ what: String, file: StaticString = #filePath, line: UInt = #line,
