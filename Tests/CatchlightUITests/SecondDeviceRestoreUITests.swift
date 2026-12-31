@@ -43,6 +43,29 @@ final class SecondDeviceRestoreUITests: XCTestCase {
         XCTAssertTrue(restore.isEnabled, "Restore stayed disabled after 12 words")
     }
 
+    /// The whole phrase typed in one go, spaces and all: far faster than a person, so any gap
+    /// between a space and the next box taking the keyboard shows up as misplaced letters.
+    func testAPhraseTypedInOneGoFillsEveryBox() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--uitesting", "--uitesting-restore"]
+        app.launch()
+        let first = anyElement(in: app, id: "restore-word-1")
+        XCTAssertTrue(first.waitForExistence(timeout: 12))
+        Thread.sleep(forTimeInterval: 1)
+        first.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard did not come up")
+        // Keys sent while the keyboard is still sliding up are dropped.
+        dismissKeyboardIntroductionIfPresent()
+        waitUntilStill(app.keyboards.firstMatch)
+
+        let phrase = ["abandon", "ability", "able", "about", "above", "absent",
+                      "absorb", "abstract", "absurd", "abuse", "access", "accident"]
+        app.typeText(phrase.joined(separator: " "))
+
+        let typed = (1...12).map { anyElement(in: app, id: "restore-word-\($0)").value as? String ?? "" }
+        XCTAssertEqual(typed, phrase)
+    }
+
     private func scrollUntilVisibleAboveKeyboard(_ element: XCUIElement, in app: XCUIApplication) {
         for _ in 0..<8 {
             let keyboardTop = app.keyboards.firstMatch.exists ? app.keyboards.firstMatch.frame.minY : app.frame.maxY

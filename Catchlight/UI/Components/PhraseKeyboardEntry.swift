@@ -194,6 +194,17 @@ final class RestoreKeyboardAccessory: UIView {
 
 // MARK: - One UIKit phrase field
 
+/// The grid's UIKit fields by position, so the keyboard can move from one to another inside a
+/// single keystroke.
+final class PhraseFieldRegistry {
+    private let fields = NSMapTable<NSNumber, UITextField>.strongToWeakObjects()
+
+    subscript(index: Int) -> UITextField? {
+        get { fields.object(forKey: index as NSNumber) }
+        set { fields.setObject(newValue, forKey: index as NSNumber) }
+    }
+}
+
 /// A single UITextField bound to `fields[index]`, sharing the keyboard accessory. The
 /// grid's `onTextChange` runs the tokenise / paste-spread / advance logic; this view
 /// keeps the binding, the focus, and the accessory.
@@ -203,6 +214,9 @@ struct PhraseTextField: UIViewRepresentable {
     @Binding var focusedIndex: Int?
     let isLast: Bool
     let accessory: UIView?
+    let registry: PhraseFieldRegistry
+    /// The word held for another box, read when the keyboard moves there.
+    var word: (Int) -> String
     /// Called on every raw change with the field's text — the grid handles the rest.
     var onTextChange: (String) -> Void
 
@@ -238,6 +252,7 @@ struct PhraseTextField: UIViewRepresentable {
         // text boxes. The label carries the position; the field speaks its own
         // contents as the value (UITextField default — no explicit value).
         tf.accessibilityLabel = String(localized: "Word \(index + 1) of 12")
+        registry[index] = tf
         return tf
     }
 
@@ -245,9 +260,13 @@ struct PhraseTextField: UIViewRepresentable {
         context.coordinator.parent = self
         if tf.text != text { tf.text = text }
         tf.returnKeyType = isLast ? .done : .next
-        // Drive focus from the grid's `focusedIndex` (advance / paste-spread set it).
+        // Drive focus from the grid's `focusedIndex` (a tap on the cell sets it). Typing moves the
+        // keyboard itself, so check again when this runs: the index may have moved on since.
         if focusedIndex == index, !tf.isFirstResponder {
-            DispatchQueue.main.async { if !tf.isFirstResponder { tf.becomeFirstResponder() } }
+            let coordinator = context.coordinator
+            DispatchQueue.main.async {
+                if coordinator.parent.focusedIndex == index, !tf.isFirstResponder { tf.becomeFirstResponder() }
+            }
         }
     }
 
@@ -261,6 +280,20 @@ struct PhraseTextField: UIViewRepresentable {
             let value = tf.text ?? ""
             parent.text = value              // keep fields[index] in sync every keystroke
             parent.onTextChange(value)       // grid runs advance / paste-spread
+            // Now, not at the next view update: the next key can arrive first, and would land
+            // in this box.
+            if tf.text != parent.text { tf.text = parent.text }
+            moveKeyboard()
+        }
+
+        private func moveKeyboard() {
+            guard let next = parent.focusedIndex, next != parent.index,
+                  let box = parent.registry[next] else { return }
+            // A whole phrase has only just filled that box: show its word before it can take a
+            // key, or the key replaces it.
+            let word = parent.word(next)
+            if box.text != word { box.text = word }
+            box.becomeFirstResponder()
         }
 
         func textFieldDidBeginEditing(_ tf: UITextField) {
@@ -269,6 +302,7 @@ struct PhraseTextField: UIViewRepresentable {
 
         func textFieldShouldReturn(_ tf: UITextField) -> Bool {
             parent.focusedIndex = parent.isLast ? nil : parent.index + 1
+            moveKeyboard()
             return false
         }
     }
