@@ -52,6 +52,20 @@ final class EditorIrisMaxTextSizeUITests: XCTestCase {
                         stamp: "editor", expectStamp: true, notice: true, expectNotice: true)
     }
 
+    /// Two strips at once, at the sizes where they stay up while typing: the card still has to
+    /// stop below the heading with its Iris showing.
+    func testEditorIris_isVisible_atXLSize_withKeyboardUp_withBothNoticeStrips() throws {
+        try runScenario(lineCount: 14, name: "xl-two-notices", size: "UICTContentSizeCategoryXL",
+                        stamp: "editor", expectStamp: true, notice: true, expectNotice: true,
+                        notificationsOff: true)
+    }
+
+    func testEditorIris_isVisible_atLargestStandardSize_withKeyboardUp_withBothNoticeStrips() throws {
+        try runScenario(lineCount: 14, name: "xxxl-two-notices", size: Self.largestStandardSize,
+                        stamp: "editor", expectStamp: true, notice: true, expectNotice: true,
+                        notificationsOff: true)
+    }
+
     /// The Take is created during the test, so its "Created on" time is the test's clock. In US
     /// English, "10:34 AM" is wider than "9:25 AM" and wraps to two lines at the largest standard
     /// size on an iPhone 16, which pushed the Iris under the heading fade. Main's CI went red only
@@ -71,13 +85,15 @@ final class EditorIrisMaxTextSizeUITests: XCTestCase {
     private func runScenario(lineCount: Int, name: String, size: String = maxSize,
                              stamp: String = "off", expectStamp: Bool? = nil,
                              notice: Bool = false, expectNotice: Bool? = nil,
-                             maxIrisY: CGFloat? = nil) throws {
+                             maxIrisY: CGFloat? = nil,
+                             notificationsOff: Bool = false) throws {
         let app = XCUIApplication()
         app.launchArguments = ["--uitesting",
                                "-UIPreferredContentSizeCategoryName",
                                size,
                                "-catchlight.creationStamp", stamp]
             + (notice ? ["--uitesting-notice"] : [])
+            + (notificationsOff ? ["--uitesting-notifications-off"] : [])
             + ["-AppleLocale", "en_US", "-AppleLanguages", "(en)"]
         app.launchEnvironment["TZ"] = Self.timeZoneForATwoDigitMorningHour()
         app.launch()

@@ -21,8 +21,9 @@
 //
 //  Task 3.9: Error and edge-case states — three quiet, non-blocking strips are
 //  inserted above the timeline via `.safeAreaInset(edge: .top)`: storage error,
-//  sync error, and quarantine notice. All share the conflict-banner geometry
-//  (44pt, 16pt horizontal pad, same font) so the visual vocabulary stays consistent.
+//  sync error, and quarantine notice. All share the conflict-banner geometry at the
+//  default text size (44pt, 16pt horizontal pad, same font); above it the error and
+//  quarantine strips wrap their message, and stack at accessibility sizes.
 //
 
 import SwiftUI
@@ -136,9 +137,12 @@ struct DailiesView: View {
     /// The row currently showing its swipe actions (Delete / Mark done), if any.
     /// Shared across rows so opening one closes the rest (`SwipeActionRow`).
     @State private var openSwipeRowID: UUID?
-    /// The pinned Obie's NATURAL height — measured inside its scroll, so it is the row's
+    /// The Obie's NATURAL height — measured inside its scroll, so it is the row's
     /// own height and never the capped frame's (no feedback loop). 0 ⇒ no Obie / not measured.
     @State private var pinnedObieNaturalHeight: CGFloat = 0
+
+    /// The notice strips' NATURAL height, measured the same way (see `topStripsZoneHeight`).
+    @State private var topStripsNaturalHeight: CGFloat = 0
 
     /// Height the pinned Obie actually OCCUPIES, and so the inset the timeline sits below.
     ///
@@ -153,6 +157,33 @@ struct DailiesView: View {
         guard containerHeight > 0 else { return pinnedObieNaturalHeight }
         return min(pinnedObieNaturalHeight, containerHeight * 0.5)
     }
+
+    /// Height the notice strips may OCCUPY (see `topStripsZoneHeight`).
+    ///
+    /// On a 375pt-wide phone at the largest accessibility size the two banners measured 372pt
+    /// of a 667pt screen: the heading and the toolbar took the rest, and no Take could be seen
+    /// and tapped whole. So the stack gets only what is left after the heading, the toolbar and
+    /// one Take's worth of timeline; past that it scrolls within its own zone, exactly as the
+    /// pinned Obie does above — no message is lost, it just no longer evicts everything else.
+    /// Below the cap (every ordinary stack, at every text size on a normal phone) the stack is
+    /// plain and unframed, so nothing moves.
+    ///
+    /// Deliberately not derived from `containerHeight`: the stack is a top `.safeAreaInset`, so
+    /// the container shrinks when the cap is applied, and a cap read off it would feed itself.
+    private var topStripsZoneHeight: CGFloat {
+        guard topStripsNaturalHeight > 0 else { return 0 }
+        let timelineRoomWanted = deviceTopInset + headingClearance
+            + CatchlightLayout.toolbarClearance + deviceBottomInset
+            + Self.stripsTimelineReserve
+        let available = UIScreen.main.bounds.height - timelineRoomWanted
+        return min(topStripsNaturalHeight, max(Self.stripsZoneFloor, available))
+    }
+
+    /// Timeline the notice stack must leave for ONE Take to be seen and tapped whole.
+    private static let stripsTimelineReserve: CGFloat = 150
+    /// Never squeeze the notices below this: a stack this short is unreadable in its own right,
+    /// and the strips' buttons must stay reachable inside it.
+    private static let stripsZoneFloor: CGFloat = 140
 
     // MARK: - Edit-in-place (2026-06-17)
     /// The live draft of the Take being edited in position, and which of its blocks
@@ -888,9 +919,14 @@ struct DailiesView: View {
 
     /// Stack of quiet, non-blocking notice strips inserted above the timeline.
     /// Order (top → bottom): conflicts (Task 6.15), storage error, sync error,
-    /// quarantine notice (Task 3.9). All share the conflict banner's geometry.
+    /// quarantine notice (Task 3.9). All share the conflict banner's geometry at the default size.
+    /// An over-tall stack (accessibility sizes) is capped and scrolls within its own zone —
+    /// see `topStripsZoneHeight`.
+    @ViewBuilder
     private var topStrips: some View {
-        VStack(spacing: 0) {
+        // Measured INSIDE the scroll, so the number is the stack's own height and never the
+        // capped frame's — the same no-feedback-loop shape the pinned Obie uses.
+        let measured = VStack(spacing: 0) {
             conflictBanner
             missingPhraseBanner
             lapseBanner
@@ -898,6 +934,31 @@ struct DailiesView: View {
             storageErrorStrip
             syncErrorStrip
             quarantineNoticeStrip
+        }
+        .background(
+            GeometryReader { geo in
+                Color.clear
+                    .onAppear { topStripsNaturalHeight = geo.size.height }
+                    .onChange(of: geo.size.height) { _, h in topStripsNaturalHeight = h }
+            }
+        )
+
+        let overflows = topStripsNaturalHeight > 0
+            && topStripsZoneHeight > 0
+            && topStripsNaturalHeight > topStripsZoneHeight + 0.5
+
+        Group {
+            if overflows {
+                ScrollView { measured }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .scrollIndicators(.hidden)
+                    .frame(height: topStripsZoneHeight)
+                    // The XCUITest handle for the capped stack (NoticeStripTextSizeUITests):
+                    // present only when the stack scrolls, so a test can tell the two apart.
+                    .accessibilityIdentifier("notice-strips")
+            } else {
+                measured
+            }
         }
         // Dodge the status bar / Dynamic Island (owner 2026-06-27). The app root is
         // full-bleed (`.ignoresSafeArea(.container)`), so this `.safeAreaInset(.top)`
@@ -1078,8 +1139,7 @@ struct DailiesView: View {
                 Text("Enable notifications")
                     .ckBody(.regular, size: 14, relativeTo: .subheadline)
                     .foregroundStyle(Color.ckTextPrimary)
-                    .lineLimit(stripsStack ? nil : 2)
-                    .fixedSize(horizontal: false, vertical: stripsStack)
+                    .modifier(StripMessageLines(wraps: stripMessageWraps, padded: !stripsStack))
                 if !stripsStack { Spacer(minLength: 8) }
                 HStack(spacing: 10) {
                     Button {
@@ -1167,10 +1227,15 @@ struct DailiesView: View {
 
     // MARK: - Task 3.9 error strips
 
-    /// Above the default text size the message takes the full width and the buttons go under
-    /// it, as in the missing-phrase banner. Side by side, two lines cut the message off, and
-    /// Dismiss then removed a notice the user never read.
-    private var stripsStack: Bool { dynamicSize > .large }
+    /// Above the default text size the message wraps to as many lines as it needs. Cut off at
+    /// two, Dismiss removed a notice the user never read.
+    private var stripMessageWraps: Bool { dynamicSize > .large }
+
+    /// At accessibility sizes the message also takes the full width, with the buttons under it.
+    /// Only there: these are the sizes where the strips stand down while typing
+    /// (`topStripsStandDown`). Stacked below them, two strips left the editor too little room
+    /// and hid its Iris.
+    private var stripsStack: Bool { dynamicSize.isAccessibilitySize }
 
     private var stripLayout: AnyLayout {
         stripsStack
@@ -1195,8 +1260,7 @@ struct DailiesView: View {
             Text(text)
                 .ckBody(.regular, size: 14, relativeTo: .subheadline)
                 .foregroundStyle(Color.ckTextPrimary)
-                .lineLimit(stripsStack ? nil : 2)
-                .fixedSize(horizontal: false, vertical: stripsStack)
+                .modifier(StripMessageLines(wraps: stripMessageWraps, padded: !stripsStack))
                 // Compose the message + Dismiss button into one VO element so the
                 // user hears the full notice and then lands on the action, instead
                 // of stepping through "exclamationmark, body text, Dismiss" hops.
@@ -2090,6 +2154,23 @@ struct DailiesView: View {
         }
     }
 
+}
+
+// MARK: - Notice strip message
+
+/// A notice strip's message: two lines, or with `wraps` as many as it needs. Beside its
+/// buttons (`padded`) a wrapped message gets its own space above and below; a stacked strip
+/// pads the whole column instead.
+private struct StripMessageLines: ViewModifier {
+    let wraps: Bool
+    let padded: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .lineLimit(wraps ? nil : 2)
+            .fixedSize(horizontal: false, vertical: wraps)
+            .padding(.vertical, wraps && padded ? 4 : 0)
+    }
 }
 
 // MARK: - UIScrollView capture (caret pin)
