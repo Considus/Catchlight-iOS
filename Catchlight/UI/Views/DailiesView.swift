@@ -1113,6 +1113,7 @@ struct DailiesView: View {
                 }
             }
             .padding(.horizontal, 16)
+            .padding(.vertical, stripsStack ? 8 : 0)
             .frame(minHeight: 44)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.ckAdd.opacity(NoticeStripBand.accent))
@@ -1173,7 +1174,7 @@ struct DailiesView: View {
 
     private var stripLayout: AnyLayout {
         stripsStack
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
             : AnyLayout(HStackLayout(spacing: 10))
     }
 
@@ -1215,6 +1216,7 @@ struct DailiesView: View {
             .accessibilityHint("Double-tap to dismiss this notice.")
         }
         .padding(.horizontal, 16)
+        .padding(.vertical, stripsStack ? 8 : 0)
         .frame(minHeight: 44)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(background)
