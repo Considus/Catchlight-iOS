@@ -70,6 +70,27 @@ final class SubscriptionStoreKitTests: XCTestCase {
         XCTAssertNil(cleared, "a cleared store has nothing to report")
     }
 
+    // MARK: - Probe, never merge
+
+    func testProbe_buyAgainThenHeading() async throws {
+        for round in 1...150 {
+            print("PROBE round \(round) buyAgain")
+            do {
+                try await testS6_buyAgainAfterLapse_isEditable_andRebuildsSpotlight()
+                try await tearDown()
+                try await setUp()
+                print("PROBE round \(round) heading")
+                try await testS6_heading_trialUsedUp_dropsStartFree()
+                try await tearDown()
+                try await setUp()
+            } catch {
+                print("PROBE round \(round) threw \(error)")
+                try await tearDown()
+                try await setUp()
+            }
+        }
+    }
+
     // MARK: - The app hosting these tests
 
     /// A StoreKit call made before a testing session exists goes to Apple's sandbox, where
