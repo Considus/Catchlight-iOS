@@ -50,6 +50,7 @@ struct PaywallView: View {
             Color.ckBackground.ignoresSafeArea()
 
             GeometryReader { geo in
+              ScrollViewReader { page in
                 ScrollView {
                     // Owner 2026-06-21: the CTA sits inline under the price (its
                     // natural conversion spot). Flexible Spacers distribute the
@@ -68,6 +69,8 @@ struct PaywallView: View {
                         // gap between them is tighter than the page rhythm (the small
                         // iPhone has to show the whole line without scrolling).
                         VStack(spacing: 12) {
+                            // Above the button, so the small iPhone shows it without scrolling.
+                            purchaseError
                             primaryCTA
                             redeemCode
                         }
@@ -96,6 +99,14 @@ struct PaywallView: View {
                 // own "paywall-dismiss" identifier and broke the UI tests.
                 .accessibilityIdentifier("paywall-sheet")
                 .scrollIndicators(.hidden)
+                .onChange(of: manager.lastError) { _, error in
+                    guard let error else { return }
+                    // At large text sizes the message can be more than a screen from the
+                    // button that failed. No anchor: nothing moves if it is already visible.
+                    withAnimation { page.scrollTo(Self.errorID) }
+                    UIAccessibility.post(notification: .announcement, argument: error)
+                }
+              }
             }
 
             dismissButton
@@ -262,15 +273,31 @@ struct PaywallView: View {
     // detail already lives in the Archivo price line directly above it.
     private var ctaText: String { String(localized: "Subscribe now") }
 
+    private static let errorID = "purchase-error"
+    /// How far down the sheet the close button reaches, with a little air.
+    private static let closeButtonReach: CGFloat = 60
+
+    /// What went wrong with the last purchase or restore.
+    @ViewBuilder
+    private var purchaseError: some View {
+        if let error = manager.lastError {
+            Text(error)
+                .ckBody(.regular, size: 13, relativeTo: .footnote)
+                .foregroundStyle(Color.ckRuby)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
+                .accessibilityIdentifier("paywall-error")
+                // At accessibility sizes the page can scroll the message to the top, so
+                // the target includes room for the close button. The scroll ignores
+                // space reaching outside the view, so this has to be real padding.
+                .padding(.top, dynamicSize.isAccessibilitySize ? Self.closeButtonReach : 0)
+                .id(Self.errorID)
+        }
+    }
+
     private var secondaryActions: some View {
         VStack(spacing: 12) {
-            if let error = manager.lastError {
-                Text(error)
-                    .ckBody(.regular, size: 13, relativeTo: .footnote)
-                    .foregroundStyle(Color.ckRuby)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
-            }
             // T2 (audit 2026-08): bare-text controls tapped at their ~20pt line
             // height. The inset content shape grows the HIT area to the 44pt
             // floor (20 + 2×12) with the drawn text untouched — the same
@@ -283,7 +310,7 @@ struct PaywallView: View {
                 // A successful restore now confirms itself by dismissing
                 // the paywall (the user is entitled; there is nothing left
                 // to do here). Failure surfaces via `manager.lastError`
-                // above — previously success and failure looked identical.
+                // above Subscribe — previously success and failure looked identical.
                 Task { if await manager.restore() { dismiss() } }
             }
             .multilineTextAlignment(.center)
