@@ -26,6 +26,7 @@ struct PhraseEntryGrid: View {
     /// Focus is driven by a plain index (the UIKit fields become/resign first responder
     /// from it) — not `@FocusState`, which only binds SwiftUI `TextField`s.
     @State private var focusedIndex: Int?
+    @State private var registry = PhraseFieldRegistry()
 
     /// 3×4 to mirror the onboarding Reveal/Confirm word grid exactly (owner 2026-07-02):
     /// three columns pack the 12 fields into four rows, and each cell reuses the Reveal
@@ -57,6 +58,7 @@ struct PhraseEntryGrid: View {
                                     focusedIndex: $focusedIndex,
                                     isLast: index == 11,
                                     accessory: accessory,
+                                    registry: registry,
                                     onTextChange: { handleChange(index, $0) })
                         .frame(maxWidth: .infinity, minHeight: 22)
                 }
