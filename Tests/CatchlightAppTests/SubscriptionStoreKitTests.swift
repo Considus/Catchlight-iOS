@@ -300,7 +300,7 @@ final class SubscriptionStoreKitTests: XCTestCase {
 
     /// Waits until the test store offers the trial again. On iOS 18.5 and 26.2 it can
     /// still read as used in the test after one that used it, although the transactions
-    /// were cleared. Call this in any test that needs the trial.
+    /// were cleared. `buy(on:)` calls this; call it in any other test that needs the trial.
     private func waitForTrialOnOffer(_ manager: SubscriptionManager,
                                      file: StaticString = #filePath, line: UInt = #line) async throws {
         var reads = 0
@@ -330,6 +330,8 @@ final class SubscriptionStoreKitTests: XCTestCase {
 
     /// Buys through the paywall's own call and waits until the app sees it.
     private func buy(on manager: SubscriptionManager) async throws {
+        // Without the trial on offer the purchase is a paid one, never `.trial`.
+        try await waitForTrialOnOffer(manager)
         let bought = await manager.purchase()
         // Not connected: the session holds the purchase but the app never sees it.
         if !bought, ProcessInfo.processInfo.environment["CI"] != "true", manager.status == .lapsed,
