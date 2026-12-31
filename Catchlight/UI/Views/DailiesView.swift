@@ -1070,7 +1070,7 @@ struct DailiesView: View {
     @ViewBuilder
     private var remindersSilencedBanner: some View {
         if remindersSilenced {
-            HStack(spacing: 10) {
+            stripLayout {
                 Image(systemName: "bell.slash")
                     .font(.system(size: 16, weight: .regular))
                     .foregroundStyle(Color.ckAccent)
@@ -1078,40 +1078,43 @@ struct DailiesView: View {
                 Text("Enable notifications")
                     .ckBody(.regular, size: 14, relativeTo: .subheadline)
                     .foregroundStyle(Color.ckTextPrimary)
-                    .lineLimit(2)
-                Spacer(minLength: 8)
-                Button {
-                    NotificationSettings.open()
-                } label: {
-                    Text("Turn on")
-                        .ckBody(.medium, size: 14, relativeTo: .body)
-                        .foregroundStyle(Color.ckAccent)
-                        .frame(minWidth: CatchlightLayout.minTouchTarget, minHeight: CatchlightLayout.minTouchTarget)
-                        .contentShape(Rectangle())
+                    .lineLimit(stripsStack ? nil : 2)
+                    .fixedSize(horizontal: false, vertical: stripsStack)
+                if !stripsStack { Spacer(minLength: 8) }
+                HStack(spacing: 10) {
+                    Button {
+                        NotificationSettings.open()
+                    } label: {
+                        Text("Turn on")
+                            .ckBody(.medium, size: 14, relativeTo: .body)
+                            .foregroundStyle(Color.ckAccent)
+                            .frame(minWidth: CatchlightLayout.minTouchTarget, minHeight: CatchlightLayout.minTouchTarget)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("reminders-silenced-turn-on")
+                    .accessibilityLabel("Turn on notifications")
+                    .accessibilityHint("Opens iOS Settings.")
+                    Button {
+                        withAnimation(reduceMotion ? nil : .default) { remindersSilencedDismissed = true }
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Color.ckTextSecondary)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    // The 44pt hit area hangs into the strip's trailing padding, so the glyph sits
+                    // where the padding would end and "Turn on" keeps its own hit area.
+                    .padding(.trailing, -14)
+                    .accessibilityIdentifier("reminders-silenced-dismiss")
+                    .accessibilityLabel("Dismiss")
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("reminders-silenced-turn-on")
-                .accessibilityLabel("Turn on notifications")
-                .accessibilityHint("Opens iOS Settings.")
-                Button {
-                    withAnimation(reduceMotion ? nil : .default) { remindersSilencedDismissed = true }
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Color.ckTextSecondary)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                // The 44pt hit area hangs into the strip's trailing padding, so the glyph sits
-                // where the padding would end and "Turn on" keeps its own hit area.
-                .padding(.trailing, -14)
-                .accessibilityIdentifier("reminders-silenced-dismiss")
-                .accessibilityLabel("Dismiss")
             }
             .padding(.horizontal, 16)
             .frame(minHeight: 44)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.ckAdd.opacity(NoticeStripBand.accent))
             .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
             .accessibilityElement(children: .contain)
@@ -1163,15 +1166,27 @@ struct DailiesView: View {
 
     // MARK: - Task 3.9 error strips
 
+    /// Above the default text size the message takes the full width and the buttons go under
+    /// it, as in the missing-phrase banner. Side by side, two lines cut the message off, and
+    /// Dismiss then removed a notice the user never read.
+    private var stripsStack: Bool { dynamicSize > .large }
+
+    private var stripLayout: AnyLayout {
+        stripsStack
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 10))
+    }
+
     /// Shared chrome for every non-blocking strip on the timeline. Identical
-    /// geometry to the conflict banner; only colour, icon and copy differ.
+    /// geometry to the conflict banner at the default text size; only colour, icon
+    /// and copy differ.
     private func noticeStrip(icon: String,
                              text: String,
                              tint: Color,
                              background: Color,
                              accessibilityLabel: String,
                              onDismiss: @escaping () -> Void) -> some View {
-        HStack(spacing: 10) {
+        stripLayout {
             Image(systemName: icon)
                 .font(.system(size: 16, weight: .regular))
                 .foregroundStyle(tint)
@@ -1179,13 +1194,14 @@ struct DailiesView: View {
             Text(text)
                 .ckBody(.regular, size: 14, relativeTo: .subheadline)
                 .foregroundStyle(Color.ckTextPrimary)
-                .lineLimit(2)
+                .lineLimit(stripsStack ? nil : 2)
+                .fixedSize(horizontal: false, vertical: stripsStack)
                 // Compose the message + Dismiss button into one VO element so the
                 // user hears the full notice and then lands on the action, instead
                 // of stepping through "exclamationmark, body text, Dismiss" hops.
                 .accessibilityLabel("\(accessibilityLabel). \(text)")
                 .accessibilityAddTraits(.isStaticText)
-            Spacer(minLength: 8)
+            if !stripsStack { Spacer(minLength: 8) }
             Button(action: onDismiss) {
                 Text("Dismiss")
                     .ckBody(.medium, size: 14, relativeTo: .body)
@@ -1200,7 +1216,7 @@ struct DailiesView: View {
         }
         .padding(.horizontal, 16)
         .frame(minHeight: 44)
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(background)
         .transition(.move(edge: .top).combined(with: .opacity))
     }
