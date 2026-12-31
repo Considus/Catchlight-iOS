@@ -23,6 +23,8 @@ struct MeasuredControl: CustomStringConvertible {
     let identifier: String
     let label: String
     let frame: CGRect
+    /// A day in the system date picker's month grid: found by where it sits, never by its label.
+    let isSystemPickerDay: Bool
 
     var name: String { identifier.isEmpty ? "\"\(label)\"" : identifier }
     var description: String {
@@ -47,17 +49,20 @@ func measureControls(in app: XCUIApplication) -> [MeasuredControl] {
     guard let root = try? app.snapshot() else { return [] }
     let screen = app.frame
     var found: [MeasuredControl] = []
-    func visit(_ s: XCUIElementSnapshot) {
+    func visit(_ s: XCUIElementSnapshot, inDatePicker: Bool, inDayGrid: Bool) {
         if chromeTypes.contains(s.elementType) { return }
         let f = s.frame
         let isTouch = touchTypes.contains(s.elementType) || touchTargetOtherIDs.contains(s.identifier)
         if isTouch, f.width > 0, f.height > 0, f.intersects(screen) {
             found.append(MeasuredControl(type: "\(s.elementType.rawValue)", identifier: s.identifier,
-                                         label: s.label, frame: f))
+                                         label: s.label, frame: f,
+                                         isSystemPickerDay: inDayGrid && s.elementType == .button))
         }
-        for child in s.children { visit(child) }
+        let picker = inDatePicker || s.elementType == .datePicker
+        let grid = inDayGrid || (picker && s.elementType == .collectionView)
+        for child in s.children { visit(child, inDatePicker: picker, inDayGrid: grid) }
     }
-    visit(root)
+    visit(root, inDatePicker: false, inDayGrid: false)
     return found
 }
 
@@ -67,7 +72,8 @@ let systemControlLabels: Set<String> = ["Sheet Grabber", "Continue"]
 
 /// Records every control on the screen to the audit log (`TOUCH_AUDIT_LOG` when set, else the
 /// test output) and fails once for each under 44x44. `exceptions` names controls (by identifier or
-/// label) that are known short, each with its reason at the call site.
+/// label) that are known short, each with its reason at the call site. The system date picker's days
+/// are Apple's too, and are never failed: a six-week month makes each one shorter than 44.
 @discardableResult
 func auditTouchTargets(_ screen: String, in app: XCUIApplication, allowing exceptions: Set<String> = [],
                        file: StaticString = #filePath, line: UInt = #line) -> [MeasuredControl] {
@@ -85,7 +91,8 @@ func auditTouchTargets(_ screen: String, in app: XCUIApplication, allowing excep
                 try? (line + "\n").write(toFile: path, atomically: false, encoding: .utf8)
             }
         }
-        if !ok, !exceptions.contains(c.identifier), !exceptions.contains(c.label), !systemControlLabels.contains(c.label) { short.append(c) }
+        if !ok, !c.isSystemPickerDay, !exceptions.contains(c.identifier), !exceptions.contains(c.label),
+           !systemControlLabels.contains(c.label) { short.append(c) }
     }
     for c in short {
         XCTFail("\(screen): \(c) is under 44x44", file: file, line: line)
